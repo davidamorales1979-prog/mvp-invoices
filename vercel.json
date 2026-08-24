@@ -1,7 +1,6 @@
 {
   "redirects": [
-    { "source": "/", "destination": "/landing", "permanent": false }
-  ],
+{ "source": "/", "missing": [{ "type": "query", "key": "sign" }, { "type": "query", "key": "options" }, { "type": "query", "key": "join" }, { "type": "query", "key": "payment" }, { "type": "query", "key": "timeout" }], "destination": "/landing", "permanent": false }  ],
   "rewrites": [
     { "source": "/landing", "destination": "/landing.html" },
     { "source": "/(.*)", "destination": "/index.html" }
