@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import './App.css'
 import { supabase } from './supabase'
 import HomeScreen from './HomeScreen'
+import QuoteWizard from './QuoteWizard'
 
 const NAVY = '#0F1B2D'
 const GOLD = '#1D5FD6'
@@ -245,6 +246,7 @@ export default function AppNew(){
   const [photoMessage, setPhotoMessage] = useState('')
   const [scheduleDate, setScheduleDate] = useState(() => new Date().toISOString().slice(0, 10))
   const scheduleDateRef = useRef('')
+  const [showWizard, setShowWizard] = useState(false)
   const [activeView, setActiveView] = useState('home') // 'home' | 'dashboard' | 'schedule' | 'clients' | 'help' | null (editor)
   const [, setAllScheduledDocs] = useState([])
   const [subscription, setSubscription] = useState(null)
@@ -2049,7 +2051,7 @@ export default function AppNew(){
           isAdmin={isAdmin}
           trialDaysLeft={subscription?.status === 'trialing' && !isExempt ? trialDaysLeft : null}
           onSubscribe={startCheckout}
-          onNewQuote={async () => { await newNumber(); setActiveView(null); window.scrollTo(0, 0) }}
+          onNewQuote={() => setShowWizard(true)}
           onQuickEstimate={() => setShowQuickEstimate(true)}
           onOpen={doc => { openDocument(doc); setActiveView(null); window.scrollTo(0, 0) }}
           onNav={key => {
@@ -2067,6 +2069,21 @@ export default function AppNew(){
             user={user}
             accountId={accountId}
             counter={counter}
+          />
+        )}
+        {showWizard && (
+          <QuoteWizard
+            services={mergeServices(null)}
+            baseIds={BASE_SERVICE_IDS}
+            contractorNames={contractorNames}
+            defaultContractor={defaultContractor}
+            user={user}
+            accountId={accountId}
+            docNumber={formatDocNumber(counter.raw, 'quote')}
+            rawCounter={counter.raw}
+            onClose={() => setShowWizard(false)}
+            onSaved={() => { counter.bump(); fetchSavedDocs() }}
+            onOpenFull={doc => { openDocument(doc); setShowWizard(false); setActiveView(null); window.scrollTo(0, 0) }}
           />
         )}
       </>
