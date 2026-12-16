@@ -2140,7 +2140,7 @@ export default function AppNew(){
             }}>
             ← Home
           </button>
-          <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+          <div className='view-breadcrumb' style={{ display:'flex', alignItems:'center', gap:6 }}>
             <span style={{ color:'#6B7A90', fontSize:13 }}>FieldQuote</span>
             <span style={{ color:'#6B7A90', fontSize:13 }}>/</span>
             <span style={{ color:GOLD, fontWeight:700, fontSize:14 }}>{icon} {label}</span>
@@ -4471,6 +4471,21 @@ function HelpPanel({ onClose, userEmail = '' }) {
 
   const sections = [
     {
+      title: 'Start Here — The New FieldQuote',
+      icon: '🚀',
+      desc: 'FieldQuote opens on your Home screen. From there you can quote a job in 3 steps and send it to the client to sign from your phone.',
+      tip: 'Home shows what you are owed, what you got paid this month, your quotes and invoices with their status, and today\'s jobs.',
+      steps: [
+        <><span style={STEP_HEAD}>1 — Tap New Quote</span>{' '}On the Home screen, tap the orange New Quote button.</>,
+        <><span style={STEP_HEAD}>2 — Step 1: Client</span>{' '}Enter the client name, email and job address, and pick New construction or Service / repair. Tap Next.</>,
+        <><span style={STEP_HEAD}>3 — Step 2: Services</span>{' '}New construction: set houses, fixtures per house and price per fixture. Then type in the search box (for example "water heater"), tap + Add, and enter quantity and price. Use + Add extra item for permits, materials or travel. The total shows at the bottom. Tap Next.</>,
+        <><span style={STEP_HEAD}>4 — Step 3: Check and save</span>{' '}Review the items, add a discount ($) or sales tax (%) if needed, adjust the payment percentages (they must add up to 100%), and tap Save quote.</>,
+        <><span style={STEP_HEAD}>5 — Get it signed</span>{' '}Tap Get signature link, then Text message or WhatsApp to send it from your phone. The client signs with a finger and the quote shows as signed.</>,
+        <><span style={STEP_HEAD}>6 — Everything else</span>{' '}Tap Open full quote to email the PDF, add photos, create price options, or convert to an invoice and send a payment link. To find any quote later, use the search box on Home and tap it.</>,
+        <><span style={STEP_HEAD}>7 — Back to Home</span>{' '}Inside a full quote, tap ← Home (top left) to go back. Dashboard, Schedule, Clients, Help, Settings and Log out are in the menu at the top of Home.</>,
+      ]
+    },
+    {
       title: 'Complete Workflow — First Job to Paid Invoice',
       icon: '🗺️',
       desc: 'New to FieldQuote? Follow these 9 steps in order — from on-site estimate to paid invoice. Every job follows this same path.',
@@ -4586,7 +4601,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
       icon: '🔄',
       desc: 'Turn an accepted quote into a phase invoice — Underground, Rough-In, or Trim — with the exact amount due for that phase.',
       steps: [
-        'Open the saved quote from the Saved Documents table at the bottom of the page.',
+        'Open the saved quote from Home (search for the client and tap it).',
         'Click Convert to Invoice in the toolbar. The document becomes an Invoice with a new INV-### number.',
         'For New Construction, phase checkboxes appear — check only the phases being billed on this invoice (e.g. Rough-In only).',
         'The invoice total automatically updates to show only the selected phase amount plus any Independent services.',
@@ -4608,7 +4623,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
         'Paste the link into a text message or email and send it to your client.',
         'The client opens the link on any device and pays securely with a credit or debit card. No account required on their end.',
         'Once payment is complete, Stripe notifies FieldQuote automatically.',
-        'The invoice status changes to Paid and a green badge appears in your Saved Documents table — no manual action needed.',
+        'The invoice status changes to Paid and shows a green Paid badge on Home — no manual action needed.',
         'Your client receives an automatic payment confirmation email (if their email was entered on the document).',
         'Payment links expire after 24 hours. Click $ Pay Link again to generate a new one if needed.',
       ]
@@ -4679,13 +4694,26 @@ function HelpPanel({ onClose, userEmail = '' }) {
       ]
     },
     {
+      title: 'Sales Tax & Discounts',
+      icon: '🧾',
+      desc: 'Add a discount in dollars and a sales tax percentage to any quote or invoice. Both show on the PDF and are included in the payment link amount.',
+      steps: [
+        'In the 3-step quote: on Step 3, fill in Discount ($) and Sales tax (%).',
+        'In a full quote: in the totals box on the right, fill in Discount ($) and Sales tax (%), then Save Document.',
+        'The discount comes off first, then the tax is added: (subtotal − discount) + tax = total.',
+        'The payment schedule amounts include the discount and tax, so the payments always add up to the total.',
+        'When you convert a quote to a phase invoice, each invoice gets its share of the discount and the same tax rate.',
+        'Leave both at 0 if they do not apply. The PDF only shows these lines when they are used.',
+      ]
+    },
+    {
       title: 'Schedule & Calendar',
       icon: '📅',
       desc: 'Assign start dates to jobs and view all upcoming work on a monthly calendar.',
       steps: [
         'Enter a date in the Schedule Date field at the top of the form (next to Client and Address).',
         'Save the document — the date is stored with the job.',
-        'Click Schedule in the toolbar to open the monthly calendar view.',
+        'Tap Schedule in the menu at the top of Home to open the monthly calendar view.',
         'Documents with scheduled dates appear as colored blocks — gold for quotes, blue for invoices.',
         'Click any calendar day to see all jobs scheduled for that date, with client name, document number, and total.',
         'Click any job in the calendar popup to open it directly in the form.',
@@ -4697,7 +4725,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
       icon: '👤',
       desc: 'A built-in client list automatically assembled from your saved documents — no manual data entry.',
       steps: [
-        'Click Clients in the toolbar.',
+        'Tap Clients in the menu at the top of Home.',
         'Each row shows a unique client with their total quote count, invoice count, total billed, and total paid.',
         'Clients are sorted by total billed — your highest-value clients appear first.',
         'Click any client row to see their complete document history.',
@@ -4711,7 +4739,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
       icon: '📊',
       desc: 'Business overview at a glance — monthly revenue, 6-month income chart, payment alerts, and mileage summary.',
       steps: [
-        'Click Dashboard in the toolbar.',
+        'Tap Dashboard in the menu at the top of Home.',
         'The stat cards show this month\'s quote count, invoice count, total billed, total paid, and total pending.',
         'The bar chart shows billed (gold) vs paid (green) income for the last 6 months. Hover any bar for the exact dollar amount.',
         'Upcoming Payments lists all overdue and future phase payments across every active job.',
@@ -4726,7 +4754,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
       icon: '🏢',
       desc: 'Set your company name, contractor names, and company logo. These appear on all client-facing documents and emails.',
       steps: [
-        'Click Settings in the toolbar.',
+        'Tap Settings in the menu at the top of Home.',
         'Under Company Profile, enter your company name and up to three contractor names.',
         'Contractor Name 1 is required — it is the default in the toolbar.',
         'Names 2 and 3 are optional (for other plumbers on your team).',
@@ -4760,7 +4788,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
       steps: [
         'OWNER — Full access: create, edit, and delete documents; manage billing and subscription; invite and remove team members; change company settings; access all features.',
         'TEAM MEMBER — Standard access: create and edit quotes and invoices, log mileage, upload photos. Cannot delete documents, access billing, invite others, or change team settings.',
-        'To invite someone: click Settings in the toolbar, scroll to the Team section, enter their email address, and click Invite.',
+        'To invite someone: tap Settings in the menu at the top of Home, scroll to the Team section, enter their email address, and click Invite.',
         'The invited person receives an email with a sign-in link. They create a free FieldQuote account (or sign in with an existing one) and are added to your team instantly.',
         'Team Members never see the payment or subscription screen — they get full app access the moment they accept the invite.',
         'All team members\' names appear as selectable contractor buttons in the toolbar, making it easy to assign the right person to each job.',
@@ -4892,7 +4920,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
       </div>
 
       <p style={{ color:'#5B6B82', margin:'0 0 12px', fontSize:13 }}>
-        Start with section <strong style={{color:GOLD}}>1 — Complete Workflow</strong> if you're new. Tap any section to expand it.
+        Start with section <strong style={{color:GOLD}}>1 — Start Here</strong> if you're new. Tap any section to expand it.
       </p>
       <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
         {sections.map((s, i) => {
