@@ -236,3 +236,5 @@ body { background: #F5F8FC; color: #0F1B2D; }
   .home-kpis > div > div:first-child, .home-kpis > div > div:last-child { font-size: 12px !important; }
   .home-row-end { flex-direction: column; align-items: flex-end !important; gap: 4px !important; }
 }
+
+@media (max-width: 600px) { .view-breadcrumb { display: none !important; } }
