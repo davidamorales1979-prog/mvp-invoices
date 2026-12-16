@@ -1,16 +1,52 @@
 {
-  "redirects": [
-{ "source": "/", "missing": [{ "type": "query", "key": "sign" }, { "type": "query", "key": "options" }, { "type": "query", "key": "join" }, { "type": "query", "key": "payment" }, { "type": "query", "key": "timeout" }], "destination": "/landing", "permanent": false }  ],
   "rewrites": [
-    { "source": "/landing", "destination": "/landing.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/",
+      "missing": [
+        {
+          "type": "query",
+          "key": "sign"
+        },
+        {
+          "type": "query",
+          "key": "options"
+        },
+        {
+          "type": "query",
+          "key": "join"
+        },
+        {
+          "type": "query",
+          "key": "payment"
+        },
+        {
+          "type": "query",
+          "key": "timeout"
+        }
+      ],
+      "destination": "/landing.html"
+    },
+    {
+      "source": "/landing",
+      "destination": "/landing.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/service-worker.js",
       "headers": [
-        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
-        { "key": "Service-Worker-Allowed", "value": "/" }
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
       ]
     }
   ]
