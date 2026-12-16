@@ -1,4 +1,4 @@
-const CACHE = 'fieldquote-v1'
+const CACHE = 'fieldquote-v2'
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -31,7 +31,17 @@ self.addEventListener('fetch', e => {
           return (await cache.match('/')) || (await cache.match(request))
         }
       }
-      // Cache-first for static assets (JS/CSS bundles have content hashes)
+      // Files without a content hash (logos, icons, manifest): network-first so changes show up
+      if (!url.pathname.startsWith('/static/')) {
+        try {
+          const fresh = await fetch(request)
+          if (fresh.ok) cache.put(request, fresh.clone())
+          return fresh
+        } catch {
+          return (await cache.match(request)) || new Response('Offline', { status: 503, statusText: 'Offline' })
+        }
+      }
+      // Cache-first for hashed JS/CSS bundles
       const cached = await cache.match(request)
       if (cached) return cached
       try {
