@@ -189,6 +189,11 @@ export default function AppNew(){
   const [forgotPwEmail, setForgotPwEmail] = useState('')
   const [forgotPwMsg, setForgotPwMsg] = useState('')
   const [forgotPwLoading, setForgotPwLoading] = useState(false)
+  const [needNewPw, setNeedNewPw] = useState(() => typeof window !== 'undefined' && /type=recovery/.test(window.location.hash))
+  const [newPw, setNewPw] = useState('')
+  const [newPw2, setNewPw2] = useState('')
+  const [newPwMsg, setNewPwMsg] = useState('')
+  const [newPwLoading, setNewPwLoading] = useState(false)
   const [showInactivityWarning, setShowInactivityWarning] = useState(false)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [profile, setProfile] = useState(null)
@@ -546,7 +551,7 @@ export default function AppNew(){
     if (!forgotPwEmail.trim()) { setForgotPwMsg('Enter your email address.'); return }
     setForgotPwLoading(true)
     const { error } = await supabase.auth.resetPasswordForEmail(forgotPwEmail.trim(), {
-      redirectTo: window.location.origin,
+      redirectTo: window.location.origin + '/app',
     })
     setForgotPwLoading(false)
     if (error) { setForgotPwMsg(error.message); return }
@@ -820,6 +825,7 @@ export default function AppNew(){
 
     initAuth()
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setNeedNewPw(true)
       const u = session?.user ?? null
       setUser(u)
       if (u && window.location.pathname === '/login') {
@@ -1824,6 +1830,39 @@ export default function AppNew(){
   if (optionsQueryToken) return <OptionsSelectionPage token={optionsQueryToken} />
   if (joinToken) return <JoinPage token={joinToken} user={user} authLoading={authLoading} />
   if (paymentToken === 'success') return <PaymentThankYouPage />
+
+  if (user && needNewPw) {
+    const saveNewPassword = async () => {
+      if (newPw.length < 8) { setNewPwMsg('Use at least 8 characters.'); return }
+      if (newPw !== newPw2) { setNewPwMsg('The two passwords do not match.'); return }
+      setNewPwLoading(true); setNewPwMsg('')
+      const { error } = await supabase.auth.updateUser({ password: newPw })
+      setNewPwLoading(false)
+      if (error) { setNewPwMsg(error.message); return }
+      setNewPw(''); setNewPw2(''); setNeedNewPw(false)
+      window.history.replaceState({}, '', '/app')
+    }
+    const inp = { width:'100%', padding:'12px 14px', borderRadius:10, border:'1.5px solid #D5DEEA', fontSize:16, boxSizing:'border-box', marginTop:6, marginBottom:14 }
+    return (
+      <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <div style={{ width:380, maxWidth:'100%', padding:28, background:'#FFFFFF', borderRadius:16, border:'1px solid #E3E9F2', boxShadow:'0 8px 24px rgba(15,27,45,0.08)' }}>
+          <img src='/logo-light.svg' alt='FieldQuote' style={{ height:70, display:'block', margin:'0 auto 8px' }} />
+          <h2 style={{ margin:'0 0 6px', fontSize:22, textAlign:'center' }}>Set a new password</h2>
+          <p style={{ margin:'0 0 18px', color:'#5B6B82', fontSize:14, textAlign:'center' }}>{user?.email}</p>
+          <label style={{ fontWeight:600, fontSize:14 }}>New password
+            <input type='password' autoComplete='new-password' value={newPw} onChange={e=>setNewPw(e.target.value)} style={inp} />
+          </label>
+          <label style={{ fontWeight:600, fontSize:14 }}>Type it again
+            <input type='password' autoComplete='new-password' value={newPw2} onChange={e=>setNewPw2(e.target.value)} onKeyDown={e=>{ if (e.key === 'Enter') saveNewPassword() }} style={inp} />
+          </label>
+          {newPwMsg ? <div style={{ color:'#C62828', fontSize:14, marginBottom:12 }}>{newPwMsg}</div> : null}
+          <button onClick={saveNewPassword} disabled={newPwLoading} style={{ width:'100%', height:48, borderRadius:12, border:'none', background:'#1D5FD6', color:'#FFFFFF', fontWeight:700, fontSize:16, cursor:'pointer' }}>
+            {newPwLoading ? 'Saving…' : 'Save new password'}
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   if (authLoading || (user && !profileChecked)) {
     return (
