@@ -2090,7 +2090,7 @@ export default function AppNew(){
           background:'#FFFFFF', borderBottom:'2px solid #D5DEEA',
           padding:'10px 20px', display:'flex', alignItems:'center', gap:14,
         }}>
-          <img src={logoUrl || '/logo-light.svg'} alt='FieldQuote'
+          <img src='/logo-light.svg' alt='FieldQuote'
             style={{ height:38, width:'auto', objectFit:'contain', flexShrink:0 }} />
           <div style={{ width:1, height:30, background:'#1a3048', flexShrink:0 }} />
           <button

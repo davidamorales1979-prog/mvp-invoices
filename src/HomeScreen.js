@@ -103,7 +103,7 @@ export default function HomeScreen({
   return (
     <div className='home-root' style={{ minHeight: '100vh', background: '#F5F8FC', color: INK, fontFamily: FONT }}>
       <header style={{ background: '#FFFFFF', borderBottom: `1px solid ${LINE}`, padding: '12px clamp(16px, 4vw, 40px)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <img src={logoUrl || '/logo-light.svg'} alt='FieldQuote' style={{ height: 44, width: 'auto', maxWidth: 160, objectFit: 'contain' }} />
+        <img src='/logo-light.svg' alt='FieldQuote' style={{ height: 44, width: 'auto', maxWidth: 160, objectFit: 'contain' }} />
         <nav className='home-nav' aria-label='Main' style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginLeft: 'auto' }}>
           {navItems.map(n => (
             <button key={n.key} onClick={() => onNav(n.key)} style={{ display: 'flex', alignItems: 'center', gap: 7, height: 44, padding: '0 12px', borderRadius: 10, border: 'none', background: 'transparent', color: '#3B4A60', font: `600 14px ${FONT}`, cursor: 'pointer' }}>
