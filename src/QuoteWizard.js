@@ -56,6 +56,8 @@ export default function QuoteWizard({
   const [custom, setCustom] = useState([]) // { desc, qty, unit }
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState('')
+  const [discount, setDiscount] = useState('')
+  const [taxRate, setTaxRate] = useState('')
   const [phases, setPhases] = useState({ underground: 30, rough: 50, trim: 20, start: 50, finish: 50 })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -74,7 +76,12 @@ export default function QuoteWizard({
   const base = isNC ? houses * fixtures * num(pricePerFixture) : 0
   const itemsTotal = items.reduce((s, i) => s + num(i.qty) * num(i.unit), 0)
   const customTotal = custom.reduce((s, a) => s + num(a.qty) * num(a.unit), 0)
-  const total = base + itemsTotal + customTotal
+  const subtotal = base + itemsTotal + customTotal
+  const discountValue = Math.min(num(discount), subtotal)
+  const taxValue = num(taxRate)
+  const taxAmount = (subtotal - discountValue) * taxValue / 100
+  const total = Math.round((subtotal - discountValue + taxAmount) * 100) / 100
+  const mult = subtotal > 0 ? total / subtotal : 1
 
   const available = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -95,7 +102,7 @@ export default function QuoteWizard({
     setError('')
     if (step === 1 && !client.trim()) { setError('Enter the client name to continue.'); return }
     if (step === 2) {
-      if (total <= 0) { setError('Add at least one service with a price.'); return }
+      if (subtotal <= 0) { setError('Add at least one service with a price.'); return }
       if (custom.some(a => !a.desc.trim() && num(a.unit) > 0)) { setError('Give each extra item a description.'); return }
     }
     setStep(s => s + 1)
@@ -139,6 +146,8 @@ export default function QuoteWizard({
       services: svc,
       addons: custom.filter(a => a.desc.trim()).map(a => ({ desc: a.desc.trim(), qty: num(a.qty), unit: num(a.unit) })),
       notes,
+      tax_rate: taxValue,
+      discount_amount: discountValue,
       history: [{ ts: new Date().toISOString(), entry: 'created:quote_wizard', status: 'draft', docNumber }],
       status: 'draft',
       total,
@@ -330,6 +339,17 @@ export default function QuoteWizard({
                     <span>{a.desc} <span style={{ color: MUTED }}>× {num(a.qty)}</span></span><strong>{money(num(a.qty) * num(a.unit))}</strong>
                   </div>
                 ))}
+                <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+                  <Field title='Discount ($)'><input inputMode='decimal' value={discount} onChange={e => setDiscount(e.target.value)} placeholder='$0' style={{ ...input, width: 140 }} /></Field>
+                  <Field title='Sales tax (%)'><input inputMode='decimal' value={taxRate} onChange={e => setTaxRate(e.target.value)} placeholder='0' style={{ ...input, width: 120 }} /></Field>
+                </div>
+                {(discountValue > 0 || taxAmount > 0) && (
+                  <div style={{ marginTop: 10, fontSize: 15 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: MUTED }}>Subtotal</span><span>{money(subtotal)}</span></div>
+                    {discountValue > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: MUTED }}>Discount</span><span style={{ color: '#1B7F4B' }}>−{money(discountValue)}</span></div>}
+                    {taxAmount > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: MUTED }}>Sales tax ({taxValue}%)</span><span>{money(Math.round(taxAmount * 100) / 100)}</span></div>}
+                  </div>
+                )}
                 <button type='button' onClick={() => setStep(2)} style={{ marginTop: 8, height: 36, padding: 0, border: 'none', background: 'transparent', color: BLUE, font: `700 14px ${FONT}`, cursor: 'pointer' }}>Edit services</button>
               </div>
               <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -342,12 +362,12 @@ export default function QuoteWizard({
                         <input inputMode='numeric' value={phases[k]} onChange={e => setPhases(p => ({ ...p, [k]: Math.round(num(e.target.value)) }))}
                           style={{ ...input, width: 64, height: 42, textAlign: 'center', padding: 0, fontWeight: 800 }} />%
                       </span>
-                      <span style={{ display: 'block', fontSize: 14, fontWeight: 700, marginTop: 6 }}>{money(phaseBase * phases[k] / 100)}</span>
+                      <span style={{ display: 'block', fontSize: 14, fontWeight: 700, marginTop: 6 }}>{money(Math.round(phaseBase * mult * phases[k]) / 100)}</span>
                     </label>
                   ))}
                 </div>
                 {phaseSum !== 100 && <div style={{ color: '#B85F00', fontSize: 14, fontWeight: 700 }}>These add up to {phaseSum}%. They must add up to 100%.</div>}
-                {isNC && itemsTotal + customTotal > 0 && <div style={{ fontSize: 13, color: MUTED }}>Extra services and items ({money(itemsTotal + customTotal)}) are billed on their own, outside the phases.</div>}
+                {isNC && itemsTotal + customTotal > 0 && <div style={{ fontSize: 13, color: MUTED }}>Extra services and items ({money(Math.round((itemsTotal + customTotal) * mult * 100) / 100)}) are billed on their own, outside the phases.</div>}
               </div>
             </>
           )}
