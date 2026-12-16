@@ -123,7 +123,7 @@ function mergeServices(saved) {
   }))
 }
 
-function formatCurrency(n){ return '$' + Number(n || 0).toLocaleString() }
+function formatCurrency(n){ const v = Math.round(Number(n || 0) * 100) / 100; return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) }
 function getPhotoUrl(path){ const { data } = supabase.storage.from('job-photos').getPublicUrl(path); return data.publicUrl }
 function getLogoUrl(path){ const { data } = supabase.storage.from('logos').getPublicUrl(path); return data.publicUrl }
 
@@ -226,6 +226,8 @@ export default function AppNew(){
   const [services, setServices] = useState(() => mergeServices(null))
   const [addons, setAddons] = useState([])
   const [notes, setNotes] = useState('')
+  const [taxRate, setTaxRate] = useState(0)
+  const [discountAmt, setDiscountAmt] = useState(0)
   const [history, setHistory] = useState([])
   const [status, setStatus] = useState('draft')
   const [savedDocId, setSavedDocId] = useState(null)
@@ -355,7 +357,15 @@ export default function AppNew(){
   const addonsTotal = useMemo(()=> addons.reduce((s,a)=> s + (a.qty||0)*(a.unit||0), 0), [addons])
   const subtotal = base + servicesTotal + addonsTotal
   const isPhaseInvoice = docType === 'invoice' && projectType === 'New Construction' && selectedPhaseNames.length > 0
-  const displayTotal = isPhaseInvoice ? selectedPhaseAmount + servicesTotal : subtotal
+  const discountValue = Math.max(0, Number(discountAmt) || 0)
+  const taxValue = Math.max(0, Number(taxRate) || 0)
+  const discountFrac = subtotal > 0 ? Math.min(1, discountValue / subtotal) : 0
+  const priceMult = (1 - discountFrac) * (1 + taxValue / 100)
+  const preAdjTotal = isPhaseInvoice ? selectedPhaseAmount + servicesTotal : subtotal
+  const adjDiscount = preAdjTotal * discountFrac
+  const adjTax = (preAdjTotal - adjDiscount) * taxValue / 100
+  const displayTotal = Math.round(preAdjTotal * priceMult * 100) / 100
+  const phasesAdj = Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, v * priceMult]))
   const schedule = useMemo(() => {
     if (projectType === 'New Construction') {
       return { underground: subtotal*(undergroundPct/100), rough: subtotal*(roughPct/100), trim: subtotal*(trimPct/100) }
@@ -761,6 +771,8 @@ export default function AppNew(){
     setServices(mergeServices(data.services))
     setAddons(data.addons ?? [])
     setNotes(data.notes ?? '')
+    setTaxRate(Number(data.tax_rate) || 0)
+    setDiscountAmt(Number(data.discount_amount) || 0)
     setHistory(data.history ?? [])
     setStatus(data.status ?? 'draft')
     setScheduleDate(data.scheduled_date ?? '')
@@ -1036,6 +1048,8 @@ export default function AppNew(){
       setServices(mergeServices(data.services))
       setAddons(data.addons ?? [])
       setNotes(data.notes ?? '')
+    setTaxRate(Number(data.tax_rate) || 0)
+    setDiscountAmt(Number(data.discount_amount) || 0)
       setHistory(data.history ?? [])
       setStatus(data.status ?? 'draft')
       setScheduleDate(data.scheduled_date ?? '')
@@ -1093,6 +1107,8 @@ export default function AppNew(){
       history,
       status,
       total: displayTotal,
+      tax_rate: taxValue,
+      discount_amount: discountValue,
       user_id: accountId || user.id,
       created_by: user.id,
       doc_number: docNumber,
@@ -1175,7 +1191,7 @@ export default function AppNew(){
 
       // Invoice inherits phase selection exactly as the quote had it.
       // Never auto-uncheck anything — the user chose those phases on the quote.
-      const invoiceTotal = showNewConstructionSchedule ? selectedPhaseAmount + servicesTotal : subtotal
+      const invoiceTotal = Math.round((showNewConstructionSchedule ? selectedPhaseAmount + servicesTotal : subtotal) * priceMult * 100) / 100
 
       // ── Step 3: INSERT brand-new invoice row via persistDocument ─────────────
       // Using persistDocument with _forceInsert ensures total:invoiceTotal wins
@@ -1315,6 +1331,8 @@ export default function AppNew(){
     setServices(mergeServices(null))
     setAddons([])
     setNotes('')
+    setTaxRate(0)
+    setDiscountAmt(0)
     setHistory([])
     setStatus('draft')
     setScheduleDate(new Date().toISOString().slice(0, 10))
@@ -1410,8 +1428,8 @@ export default function AppNew(){
       return ps
     }
     return [
-      { name: `${serviceStartPercent}% Start`, amount: schedule.start },
-      { name: `${serviceCompletionPercent}% Completion`, amount: schedule.completion },
+      { name: `${serviceStartPercent}% Start`, amount: schedule.start * priceMult },
+      { name: `${serviceCompletionPercent}% Completion`, amount: schedule.completion * priceMult },
     ]
   }
 
@@ -2502,7 +2520,7 @@ export default function AppNew(){
                     <input className='no-print' type='number' value={undergroundPct} onChange={e=>setUndergroundPct(Number(e.target.value)||0)} style={{ width:52, padding:'3px 5px', borderRadius:4, fontSize:13 }} />
                     <span style={{ color:'#4A5A70' }}>% Underground</span>
                   </label>
-                  <div><strong style={{ color:GOLD }}>{formatCurrency(phases.underground)}</strong></div>
+                  <div><strong style={{ color:GOLD }}>{formatCurrency(phasesAdj.underground)}</strong></div>
                 </div>
                 <div className={!includeRough ? 'no-print' : undefined} style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1, minWidth:200 }}>
                   <label style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
@@ -2510,7 +2528,7 @@ export default function AppNew(){
                     <input className='no-print' type='number' value={roughPct} onChange={e=>setRoughPct(Number(e.target.value)||0)} style={{ width:52, padding:'3px 5px', borderRadius:4, fontSize:13 }} />
                     <span style={{ color:'#4A5A70' }}>% Rough-In</span>
                   </label>
-                  <div><strong style={{ color:GOLD }}>{formatCurrency(phases.rough)}</strong></div>
+                  <div><strong style={{ color:GOLD }}>{formatCurrency(phasesAdj.rough)}</strong></div>
                 </div>
                 <div className={!includeTrim ? 'no-print' : undefined} style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1, minWidth:200 }}>
                   <label style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
@@ -2518,7 +2536,7 @@ export default function AppNew(){
                     <input className='no-print' type='number' value={trimPct} onChange={e=>setTrimPct(Number(e.target.value)||0)} style={{ width:52, padding:'3px 5px', borderRadius:4, fontSize:13 }} />
                     <span style={{ color:'#4A5A70' }}>% Trim</span>
                   </label>
-                  <div><strong style={{ color:GOLD }}>{formatCurrency(phases.trim)}</strong></div>
+                  <div><strong style={{ color:GOLD }}>{formatCurrency(phasesAdj.trim)}</strong></div>
                 </div>
               </>
             ) : (
@@ -2526,12 +2544,12 @@ export default function AppNew(){
                 <div style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1 }}>
                   <div style={{ marginBottom:6, color:'#4A5A70' }}>Start %</div>
                   <input className='no-print' type='number' value={serviceStartPercent} onChange={e=>setServiceStartPercent(Number(e.target.value)||0)} style={{ width:80, padding:6, marginBottom:8, borderRadius:4 }} />
-                  <div><strong style={{ color:GOLD }}>{formatCurrency(phases.start)}</strong></div>
+                  <div><strong style={{ color:GOLD }}>{formatCurrency(phasesAdj.start)}</strong></div>
                 </div>
                 <div style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1 }}>
                   <div style={{ marginBottom:6, color:'#4A5A70' }}>Completion %</div>
                   <input className='no-print' type='number' value={serviceCompletionPercent} onChange={e=>setServiceCompletionPercent(Number(e.target.value)||0)} style={{ width:80, padding:6, marginBottom:8, borderRadius:4 }} />
-                  <div><strong style={{ color:GOLD }}>{formatCurrency(phases.completion)}</strong></div>
+                  <div><strong style={{ color:GOLD }}>{formatCurrency(phasesAdj.completion)}</strong></div>
                 </div>
               </>
             )}
@@ -2766,6 +2784,16 @@ export default function AppNew(){
             <div className={fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Fixtures / {getUnitLabel(fixtureType).replace(/s$/, '')}</div><div style={{ color:'#4A5A70' }}>{fixturesPerHouse}</div></div>
             <div className={servicesTotal===0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Services</div><div style={{ color:GOLD }}>{formatCurrency(servicesTotal)}</div></div>
             <div className={addonsTotal===0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Add-ons</div><div style={{ color:GOLD }}>{formatCurrency(addonsTotal)}</div></div>
+            <div className='no-print' style={{ display:'flex', gap:8, marginTop:10 }}>
+              <label style={{ flex:1, fontSize:13, color:'#4A5A70' }}>Discount ($)
+                <MoneyInput value={discountAmt} onChange={setDiscountAmt} style={{ width:'100%', marginTop:4 }} />
+              </label>
+              <label style={{ flex:1, fontSize:13, color:'#4A5A70' }}>Sales tax (%)
+                <input type='number' min='0' step='0.01' value={taxRate} onChange={e=>setTaxRate(e.target.value === '' ? '' : Number(e.target.value))} style={{ width:'100%', marginTop:4 }} />
+              </label>
+            </div>
+            {adjDiscount > 0 && <div style={{ display:'flex', justifyContent:'space-between', marginTop:6 }}><div style={{ color:'#4A5A70' }}>Discount</div><div style={{ color:'#1B7F4B' }}>−{formatCurrency(Math.round(adjDiscount * 100) / 100)}</div></div>}
+            {adjTax > 0 && <div style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Sales tax ({taxValue}%)</div><div style={{ color:GOLD }}>{formatCurrency(Math.round(adjTax * 100) / 100)}</div></div>}
             <hr style={{ borderColor:'#F3F6FB', margin:'8px 0' }} />
             <div style={{ display:'flex', justifyContent:'space-between', fontWeight:700 }}><div>Total</div><div style={{ color:GOLD }}>{formatCurrency(displayTotal)}</div></div>
 
@@ -2773,14 +2801,14 @@ export default function AppNew(){
               <div style={{ color:'#4A5A70', marginBottom:6 }}>Payment Schedule</div>
               {projectType === 'New Construction' ? (
                 <>
-                  {includeUnderground ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{undergroundPct}% (Underground)</div><div style={{ color:GOLD }}>{formatCurrency(phases.underground)}</div></div> : null}
-                  {includeRough ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{roughPct}% (Rough-In)</div><div style={{ color:GOLD }}>{formatCurrency(phases.rough)}</div></div> : null}
-                  {includeTrim ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{trimPct}% (Trim)</div><div style={{ color:GOLD }}>{formatCurrency(phases.trim)}</div></div> : null}
+                  {includeUnderground ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{undergroundPct}% (Underground)</div><div style={{ color:GOLD }}>{formatCurrency(phasesAdj.underground)}</div></div> : null}
+                  {includeRough ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{roughPct}% (Rough-In)</div><div style={{ color:GOLD }}>{formatCurrency(phasesAdj.rough)}</div></div> : null}
+                  {includeTrim ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{trimPct}% (Trim)</div><div style={{ color:GOLD }}>{formatCurrency(phasesAdj.trim)}</div></div> : null}
                 </>
               ) : (
                 <>
-                  <div style={{ display:'flex', justifyContent:'space-between' }}><div>{serviceStartPercent}% (Start)</div><div style={{ color:GOLD }}>{formatCurrency(schedule.start)}</div></div>
-                  <div style={{ display:'flex', justifyContent:'space-between' }}><div>{serviceCompletionPercent}% (Completion)</div><div style={{ color:GOLD }}>{formatCurrency(schedule.completion)}</div></div>
+                  <div style={{ display:'flex', justifyContent:'space-between' }}><div>{serviceStartPercent}% (Start)</div><div style={{ color:GOLD }}>{formatCurrency(schedule.start * priceMult)}</div></div>
+                  <div style={{ display:'flex', justifyContent:'space-between' }}><div>{serviceCompletionPercent}% (Completion)</div><div style={{ color:GOLD }}>{formatCurrency(schedule.completion * priceMult)}</div></div>
                 </>
               )}
             </div>
@@ -2986,19 +3014,19 @@ export default function AppNew(){
                       {includeUnderground ? (
                         <tr>
                           <td>{undergroundPct}% Underground</td>
-                          <td>{formatCurrency(phases.underground)}</td>
+                          <td>{formatCurrency(phasesAdj.underground)}</td>
                         </tr>
                       ) : null}
                       {includeRough ? (
                         <tr>
                           <td>{roughPct}% Rough-In</td>
-                          <td>{formatCurrency(phases.rough)}</td>
+                          <td>{formatCurrency(phasesAdj.rough)}</td>
                         </tr>
                       ) : null}
                       {includeTrim ? (
                         <tr>
                           <td>{trimPct}% Trim</td>
-                          <td>{formatCurrency(phases.trim)}</td>
+                          <td>{formatCurrency(phasesAdj.trim)}</td>
                         </tr>
                       ) : null}
                     </tbody>
@@ -3015,11 +3043,11 @@ export default function AppNew(){
                     <tbody>
                       <tr>
                         <td>{serviceStartPercent}% Start</td>
-                        <td>{formatCurrency(phases.start)}</td>
+                        <td>{formatCurrency(phasesAdj.start)}</td>
                       </tr>
                       <tr>
                         <td>{serviceCompletionPercent}% Completion</td>
-                        <td>{formatCurrency(phases.completion)}</td>
+                        <td>{formatCurrency(phasesAdj.completion)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -3030,7 +3058,7 @@ export default function AppNew(){
                       {docType === 'quote' ? (
                         <>
                           <strong>NOTE:</strong> This quote represents the total plumbing contract for {printAddress}. Payment schedule: {paymentScheduleList.map((p, idx) => (
-                            <span key={p.name}>{idx > 0 && idx === paymentScheduleList.length - 1 ? ' and ' : idx > 0 ? ', ' : ''}{p.name} ({p.pct}% - {formatCurrency(p.amount)})</span>
+                            <span key={p.name}>{idx > 0 && idx === paymentScheduleList.length - 1 ? ' and ' : idx > 0 ? ', ' : ''}{p.name} ({p.pct}% - {formatCurrency(p.amount * priceMult)})</span>
                           ))}. Work will begin upon acceptance of this quote.
                         </>
                       ) : (
@@ -3077,6 +3105,13 @@ export default function AppNew(){
             ) : null}
 
             <div className='print-total-box'>
+              {(adjDiscount > 0 || adjTax > 0) && (
+                <div style={{ fontSize:15, marginBottom:10, opacity:0.9 }}>
+                  <div style={{ display:'flex', justifyContent:'space-between' }}><span>Subtotal</span><span>{formatCurrency(Math.round(preAdjTotal * 100) / 100)}</span></div>
+                  {adjDiscount > 0 && <div style={{ display:'flex', justifyContent:'space-between' }}><span>Discount</span><span>−{formatCurrency(Math.round(adjDiscount * 100) / 100)}</span></div>}
+                  {adjTax > 0 && <div style={{ display:'flex', justifyContent:'space-between' }}><span>Sales tax ({taxValue}%)</span><span>{formatCurrency(Math.round(adjTax * 100) / 100)}</span></div>}
+                </div>
+              )}
               <div className='print-total-row'>
                 <span>Total</span>
                 <strong>{formatCurrency(displayTotal)}</strong>
