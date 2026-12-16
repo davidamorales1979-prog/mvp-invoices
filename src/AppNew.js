@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import './App.css'
 import { supabase } from './supabase'
+import HomeScreen from './HomeScreen'
 
-const NAVY = '#0a1628'
-const GOLD = '#c9a84c'
+const NAVY = '#0F1B2D'
+const GOLD = '#1D5FD6'
+const PRINT_GOLD = '#c9a84c'
+const PRINT_NAVY = '#0a1628'
 
 function useCounter(key = 'mvp_invoice_counter_v1') {
   const [n, setN] = useState(() => Number(localStorage.getItem(key) || 1001))
@@ -186,6 +189,11 @@ export default function AppNew(){
   const [forgotPwEmail, setForgotPwEmail] = useState('')
   const [forgotPwMsg, setForgotPwMsg] = useState('')
   const [forgotPwLoading, setForgotPwLoading] = useState(false)
+  const [needNewPw, setNeedNewPw] = useState(() => typeof window !== 'undefined' && /type=recovery/.test(window.location.hash))
+  const [newPw, setNewPw] = useState('')
+  const [newPw2, setNewPw2] = useState('')
+  const [newPwMsg, setNewPwMsg] = useState('')
+  const [newPwLoading, setNewPwLoading] = useState(false)
   const [showInactivityWarning, setShowInactivityWarning] = useState(false)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [profile, setProfile] = useState(null)
@@ -237,7 +245,7 @@ export default function AppNew(){
   const [photoMessage, setPhotoMessage] = useState('')
   const [scheduleDate, setScheduleDate] = useState(() => new Date().toISOString().slice(0, 10))
   const scheduleDateRef = useRef('')
-  const [activeView, setActiveView] = useState(null) // 'dashboard' | 'schedule' | 'clients' | 'help'
+  const [activeView, setActiveView] = useState('home') // 'home' | 'dashboard' | 'schedule' | 'clients' | 'help' | null (editor)
   const [, setAllScheduledDocs] = useState([])
   const [subscription, setSubscription] = useState(null)
   const [subLoading, setSubLoading] = useState(false)
@@ -543,7 +551,7 @@ export default function AppNew(){
     if (!forgotPwEmail.trim()) { setForgotPwMsg('Enter your email address.'); return }
     setForgotPwLoading(true)
     const { error } = await supabase.auth.resetPasswordForEmail(forgotPwEmail.trim(), {
-      redirectTo: window.location.origin,
+      redirectTo: window.location.origin + '/app',
     })
     setForgotPwLoading(false)
     if (error) { setForgotPwMsg(error.message); return }
@@ -570,6 +578,7 @@ export default function AppNew(){
     setAccountId(null)
     setUserRole('admin')
     setLogoUrl('')
+    setActiveView('home')
     setAuthMessage('Logged out')
   }
 
@@ -816,6 +825,7 @@ export default function AppNew(){
 
     initAuth()
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setNeedNewPw(true)
       const u = session?.user ?? null
       setUser(u)
       if (u && window.location.pathname === '/login') {
@@ -1437,7 +1447,7 @@ export default function AppNew(){
       const canvas = await html2canvas(printDoc, {
         scale: 1.5,
         useCORS: true,
-        backgroundColor: '#0a1628',
+        backgroundColor: '#F5F8FC',
         logging: false,
       })
 
@@ -1812,6 +1822,7 @@ export default function AppNew(){
     counter.bump()
     fetchSavedDocs()
     setShowQuickEstimate(false)
+    setActiveView(null)
     setSaveMessage('Quick estimate saved!')
   }
 
@@ -1820,9 +1831,42 @@ export default function AppNew(){
   if (joinToken) return <JoinPage token={joinToken} user={user} authLoading={authLoading} />
   if (paymentToken === 'success') return <PaymentThankYouPage />
 
+  if (user && needNewPw) {
+    const saveNewPassword = async () => {
+      if (newPw.length < 8) { setNewPwMsg('Use at least 8 characters.'); return }
+      if (newPw !== newPw2) { setNewPwMsg('The two passwords do not match.'); return }
+      setNewPwLoading(true); setNewPwMsg('')
+      const { error } = await supabase.auth.updateUser({ password: newPw })
+      setNewPwLoading(false)
+      if (error) { setNewPwMsg(error.message); return }
+      setNewPw(''); setNewPw2(''); setNeedNewPw(false)
+      window.history.replaceState({}, '', '/app')
+    }
+    const inp = { width:'100%', padding:'12px 14px', borderRadius:10, border:'1.5px solid #D5DEEA', fontSize:16, boxSizing:'border-box', marginTop:6, marginBottom:14 }
+    return (
+      <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <div style={{ width:380, maxWidth:'100%', padding:28, background:'#FFFFFF', borderRadius:16, border:'1px solid #E3E9F2', boxShadow:'0 8px 24px rgba(15,27,45,0.08)' }}>
+          <img src='/logo-light.svg' alt='FieldQuote' style={{ height:70, display:'block', margin:'0 auto 8px' }} />
+          <h2 style={{ margin:'0 0 6px', fontSize:22, textAlign:'center' }}>Set a new password</h2>
+          <p style={{ margin:'0 0 18px', color:'#5B6B82', fontSize:14, textAlign:'center' }}>{user?.email}</p>
+          <label style={{ fontWeight:600, fontSize:14 }}>New password
+            <input type='password' autoComplete='new-password' value={newPw} onChange={e=>setNewPw(e.target.value)} style={inp} />
+          </label>
+          <label style={{ fontWeight:600, fontSize:14 }}>Type it again
+            <input type='password' autoComplete='new-password' value={newPw2} onChange={e=>setNewPw2(e.target.value)} onKeyDown={e=>{ if (e.key === 'Enter') saveNewPassword() }} style={inp} />
+          </label>
+          {newPwMsg ? <div style={{ color:'#C62828', fontSize:14, marginBottom:12 }}>{newPwMsg}</div> : null}
+          <button onClick={saveNewPassword} disabled={newPwLoading} style={{ width:'100%', height:48, borderRadius:12, border:'none', background:'#1D5FD6', color:'#FFFFFF', fontWeight:700, fontSize:16, cursor:'pointer' }}>
+            {newPwLoading ? 'Saving…' : 'Save new password'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   if (authLoading || (user && !profileChecked)) {
     return (
-      <div className='invoice-root' style={{ minHeight:'100vh', background:NAVY, color:'#fff', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+      <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
         <div style={{ textAlign:'center' }}>Loading...</div>
       </div>
     )
@@ -1831,10 +1875,10 @@ export default function AppNew(){
   if (!user) {
     if (window.location.pathname !== '/login') return null
     return (
-      <div className='invoice-root' style={{ minHeight:'100vh', background:NAVY, color:'#fff', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
-        <div style={{ width:360, padding:24, background:'#071827', borderRadius:12, boxShadow:'0 10px 40px rgba(0,0,0,0.4)' }}>
+      <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <div style={{ width:360, padding:24, background:'#FFFFFF', borderRadius:12, boxShadow:'0 10px 40px rgba(0,0,0,0.4)' }}>
           <div style={{ textAlign:'center', marginBottom:20 }}>
-            <img src='/logo.svg' alt='FieldQuote' style={{ height:90, width:'auto' }} />
+            <img src='/logo-light.svg' alt='FieldQuote' style={{ height:90, width:'auto' }} />
           </div>
           {new URLSearchParams(window.location.search).get('timeout') && (
             <div style={{ marginBottom:16, padding:'10px 14px', background:'#1a0e00', border:'1px solid #c06020', borderRadius:7, fontSize:13, color:'#e8a070', lineHeight:1.6, textAlign:'center' }}>
@@ -1846,34 +1890,34 @@ export default function AppNew(){
           {showForgotPw ? (
             <>
               <h2 style={{ color:GOLD, marginBottom:8, textAlign:'center' }}>Reset Password</h2>
-              <p style={{ color:'#9fb0c6', fontSize:13, marginBottom:16, textAlign:'center' }}>Enter your email and we'll send a reset link.</p>
+              <p style={{ color:'#4A5A70', fontSize:13, marginBottom:16, textAlign:'center' }}>Enter your email and we'll send a reset link.</p>
               <div style={{ marginBottom:12 }}>
-                <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Email</label>
-                <input type='email' value={forgotPwEmail} onChange={e=>setForgotPwEmail(e.target.value)} style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223', boxSizing:'border-box' }} />
+                <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Email</label>
+                <input type='email' value={forgotPwEmail} onChange={e=>setForgotPwEmail(e.target.value)} style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA', boxSizing:'border-box' }} />
               </div>
-              {forgotPwMsg ? <div style={{ color: forgotPwMsg.startsWith('Check') ? '#4caf50' : GOLD, marginBottom:12, fontSize:13 }}>{forgotPwMsg}</div> : null}
-              <button onClick={sendPasswordReset} disabled={forgotPwLoading} style={{ width:'100%', padding:10, borderRadius:6, background:GOLD, color:NAVY, border:'none', fontWeight:700, cursor:'pointer', marginBottom:10 }}>
+              {forgotPwMsg ? <div style={{ color: forgotPwMsg.startsWith('Check') ? '#1B7F4B' : GOLD, marginBottom:12, fontSize:13 }}>{forgotPwMsg}</div> : null}
+              <button onClick={sendPasswordReset} disabled={forgotPwLoading} style={{ width:'100%', padding:10, borderRadius:6, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, cursor:'pointer', marginBottom:10 }}>
                 {forgotPwLoading ? 'Sending…' : 'Send Reset Link'}
               </button>
-              <button type='button' onClick={() => { setShowForgotPw(false); setForgotPwMsg('') }} style={{ width:'100%', padding:8, borderRadius:6, background:'transparent', color:'#9fb0c6', border:'1px solid #334', cursor:'pointer', fontSize:13 }}>← Back to Sign In</button>
+              <button type='button' onClick={() => { setShowForgotPw(false); setForgotPwMsg('') }} style={{ width:'100%', padding:8, borderRadius:6, background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', cursor:'pointer', fontSize:13 }}>← Back to Sign In</button>
             </>
           ) : (
             <>
               <h2 style={{ color:GOLD, marginBottom:12, textAlign:'center' }}>Login or Sign Up</h2>
               <div style={{ marginBottom:12 }}>
-                <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Email</label>
-                <input type='email' value={email} onChange={e=>setEmail(e.target.value)} style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223' }} />
+                <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Email</label>
+                <input type='email' value={email} onChange={e=>setEmail(e.target.value)} style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA' }} />
               </div>
               <div style={{ marginBottom:6 }}>
-                <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Password</label>
-                <input type='password' value={password} onChange={e=>setPassword(e.target.value)} style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223' }} />
+                <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Password</label>
+                <input type='password' value={password} onChange={e=>setPassword(e.target.value)} style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA' }} />
               </div>
               <div style={{ textAlign:'right', marginBottom:14 }}>
                 <button type='button' onClick={() => { setShowForgotPw(true); setForgotPwEmail(email); setForgotPwMsg('') }} style={{ background:'none', border:'none', color:GOLD, fontSize:12, cursor:'pointer', padding:0 }}>Forgot Password?</button>
               </div>
               <div style={{ marginBottom:14, display:'flex', alignItems:'flex-start', gap:10 }}>
                 <input type='checkbox' id='agreeTerms' checked={agreedToTerms} onChange={e=>setAgreedToTerms(e.target.checked)} style={{ marginTop:3, accentColor:GOLD, flexShrink:0, width:15, height:15, cursor:'pointer' }} />
-                <label htmlFor='agreeTerms' style={{ color:'#9fb0c6', fontSize:12, lineHeight:1.5, cursor:'pointer' }}>
+                <label htmlFor='agreeTerms' style={{ color:'#4A5A70', fontSize:12, lineHeight:1.5, cursor:'pointer' }}>
                   I agree to the{' '}
                   <a href='/terms' target='_blank' rel='noopener noreferrer' style={{ color:GOLD, textDecoration:'none' }}>Terms of Service</a>
                   {' '}and{' '}
@@ -1883,8 +1927,8 @@ export default function AppNew(){
               </div>
               {authMessage ? <div style={{ color:GOLD, marginBottom:12, fontSize:13 }}>{authMessage}</div> : null}
               <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
-                <button onClick={signIn} style={{ flex:1, padding:10, borderRadius:6, background:GOLD, color:NAVY, border:'none' }}>Sign In</button>
-                <button onClick={signUp} style={{ flex:1, padding:10, borderRadius:6, background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, opacity: agreedToTerms ? 1 : 0.55 }}>Sign Up</button>
+                <button onClick={signIn} style={{ flex:1, padding:10, borderRadius:6, background:GOLD, color:'#FFFFFF', border:'none' }}>Sign In</button>
+                <button onClick={signUp} style={{ flex:1, padding:10, borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', opacity: agreedToTerms ? 1 : 0.55 }}>Sign Up</button>
               </div>
             </>
           )}
@@ -1895,32 +1939,32 @@ export default function AppNew(){
 
   if (!profile) {
     return (
-      <div className='invoice-root' style={{ minHeight:'100vh', background:NAVY, color:'#fff', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
-        <div style={{ width:420, padding:28, background:'#071827', borderRadius:12, boxShadow:'0 10px 40px rgba(0,0,0,0.4)' }}>
+      <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <div style={{ width:420, padding:28, background:'#FFFFFF', borderRadius:12, boxShadow:'0 10px 40px rgba(0,0,0,0.4)' }}>
           <h2 style={{ color:GOLD, marginBottom:6 }}>Welcome! Set Up Your Profile</h2>
-          <p style={{ color:'#9fb0c6', marginBottom:20, fontSize:14 }}>Signed in as {user.email}</p>
+          <p style={{ color:'#4A5A70', marginBottom:20, fontSize:14 }}>Signed in as {user.email}</p>
           <div style={{ marginBottom:14 }}>
-            <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Company Name *</label>
-            <input value={profileCompany} onChange={e=>setProfileCompany(e.target.value)} placeholder='Your company name' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223', boxSizing:'border-box', background:'#0a1e32', color:'#fff' }} />
+            <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Company Name *</label>
+            <input value={profileCompany} onChange={e=>setProfileCompany(e.target.value)} placeholder='Your company name' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA', boxSizing:'border-box', background:'#FFFFFF', color:'#0F1B2D' }} />
           </div>
           <div style={{ marginBottom:14 }}>
-            <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Contractor Name 1 *</label>
-            <input value={profileName1} onChange={e=>setProfileName1(e.target.value)} placeholder='e.g. John Smith' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223', boxSizing:'border-box', background:'#0a1e32', color:'#fff' }} />
+            <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Contractor Name 1 *</label>
+            <input value={profileName1} onChange={e=>setProfileName1(e.target.value)} placeholder='e.g. John Smith' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA', boxSizing:'border-box', background:'#FFFFFF', color:'#0F1B2D' }} />
           </div>
           <div style={{ marginBottom:14 }}>
-            <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Contractor Name 2 <span style={{ color:'#7f98b0', fontWeight:400 }}>(optional)</span></label>
-            <input value={profileName2} onChange={e=>setProfileName2(e.target.value)} placeholder='e.g. Jane Smith' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223', boxSizing:'border-box', background:'#0a1e32', color:'#fff' }} />
+            <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Contractor Name 2 <span style={{ color:'#5B6B82', fontWeight:400 }}>(optional)</span></label>
+            <input value={profileName2} onChange={e=>setProfileName2(e.target.value)} placeholder='e.g. Jane Smith' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA', boxSizing:'border-box', background:'#FFFFFF', color:'#0F1B2D' }} />
           </div>
           <div style={{ marginBottom:22 }}>
-            <label style={{ display:'block', marginBottom:6, color:'#9fb0c6' }}>Contractor Name 3 <span style={{ color:'#7f98b0', fontWeight:400 }}>(optional)</span></label>
-            <input value={profileName3} onChange={e=>setProfileName3(e.target.value)} placeholder='e.g. Bob Smith' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #223', boxSizing:'border-box', background:'#0a1e32', color:'#fff' }} />
+            <label style={{ display:'block', marginBottom:6, color:'#4A5A70' }}>Contractor Name 3 <span style={{ color:'#5B6B82', fontWeight:400 }}>(optional)</span></label>
+            <input value={profileName3} onChange={e=>setProfileName3(e.target.value)} placeholder='e.g. Bob Smith' style={{ width:'100%', padding:10, borderRadius:6, border:'1px solid #D5DEEA', boxSizing:'border-box', background:'#FFFFFF', color:'#0F1B2D' }} />
           </div>
-          {profileMessage ? <div style={{ color: profileMessage.includes('success') ? '#4caf50' : GOLD, marginBottom:14 }}>{profileMessage}</div> : null}
+          {profileMessage ? <div style={{ color: profileMessage.includes('success') ? '#1B7F4B' : GOLD, marginBottom:14 }}>{profileMessage}</div> : null}
           <div style={{ display:'flex', gap:10 }}>
-            <button onClick={saveProfile} disabled={profileLoading} style={{ flex:1, padding:10, borderRadius:6, background:GOLD, color:NAVY, border:'none', fontWeight:700, cursor:'pointer' }}>
+            <button onClick={saveProfile} disabled={profileLoading} style={{ flex:1, padding:10, borderRadius:6, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, cursor:'pointer' }}>
               {profileLoading ? 'Saving…' : 'Save & Continue'}
             </button>
-            <button onClick={signOut} style={{ padding:10, borderRadius:6, background:'transparent', color:'#9fb0c6', border:'1px solid #334', cursor:'pointer' }}>
+            <button onClick={signOut} style={{ padding:10, borderRadius:6, background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', cursor:'pointer' }}>
               Sign Out
             </button>
           </div>
@@ -1937,58 +1981,95 @@ export default function AppNew(){
     // Team members never see Stripe — they don't pay, their owner does
     if (userRole === 'member') {
       return (
-        <div className='invoice-root' style={{ minHeight:'100vh', background:NAVY, color:'#fff', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
-          <div style={{ width:400, padding:32, background:'#071827', borderRadius:14, boxShadow:'0 10px 40px rgba(0,0,0,0.5)', textAlign:'center' }}>
-            <img src='/logo.svg' alt='FieldQuote' style={{ height:80, width:'auto', marginBottom:24 }} />
+        <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+          <div style={{ width:400, padding:32, background:'#FFFFFF', borderRadius:14, boxShadow:'0 10px 40px rgba(0,0,0,0.5)', textAlign:'center' }}>
+            <img src='/logo-light.svg' alt='FieldQuote' style={{ height:80, width:'auto', marginBottom:24 }} />
             <h2 style={{ color:GOLD, marginBottom:8 }}>Account Inactive</h2>
-            <p style={{ color:'#9fb0c6', marginBottom:24, lineHeight:1.6 }}>
+            <p style={{ color:'#4A5A70', marginBottom:24, lineHeight:1.6 }}>
               Your team account is currently inactive. Please ask your account owner to renew their FieldQuote subscription to restore access.
             </p>
-            <button onClick={signOut} style={{ background:'transparent', border:`1px solid ${GOLD}`, color:GOLD, padding:'10px 24px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:14 }}>Sign Out</button>
+            <button onClick={signOut} style={{ background:'transparent', border:'1px solid #D5DEEA', color:GOLD, padding:'10px 24px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:14 }}>Sign Out</button>
           </div>
         </div>
       )
     }
 
     return (
-      <div className='invoice-root' style={{ minHeight:'100vh', background:NAVY, color:'#fff', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
-        <div style={{ width:400, padding:32, background:'#071827', borderRadius:14, boxShadow:'0 10px 40px rgba(0,0,0,0.5)', textAlign:'center' }}>
-          <img src='/logo.svg' alt='FieldQuote' style={{ height:80, width:'auto', marginBottom:24 }} />
+      <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20, display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <div style={{ width:400, padding:32, background:'#FFFFFF', borderRadius:14, boxShadow:'0 10px 40px rgba(0,0,0,0.5)', textAlign:'center' }}>
+          <img src='/logo-light.svg' alt='FieldQuote' style={{ height:80, width:'auto', marginBottom:24 }} />
           {isPastDue ? (
             <>
               <h2 style={{ color:GOLD, marginBottom:8 }}>Payment Failed</h2>
-              <p style={{ color:'#9fb0c6', marginBottom:20, lineHeight:1.5 }}>We couldn't process your last payment. Please update your billing info to continue using FieldQuote.</p>
+              <p style={{ color:'#4A5A70', marginBottom:20, lineHeight:1.5 }}>We couldn't process your last payment. Please update your billing info to continue using FieldQuote.</p>
             </>
           ) : isCanceled ? (
             <>
               <h2 style={{ color:GOLD, marginBottom:8 }}>Subscription Canceled</h2>
-              <p style={{ color:'#9fb0c6', marginBottom:20, lineHeight:1.5 }}>Your subscription has been canceled. Resubscribe to continue using FieldQuote.</p>
+              <p style={{ color:'#4A5A70', marginBottom:20, lineHeight:1.5 }}>Your subscription has been canceled. Resubscribe to continue using FieldQuote.</p>
             </>
           ) : isExpired ? (
             <>
               <h2 style={{ color:GOLD, marginBottom:8 }}>Free Trial Ended</h2>
-              <p style={{ color:'#9fb0c6', marginBottom:20, lineHeight:1.5 }}>Your 30-day free trial has ended. Subscribe to keep creating quotes and invoices.</p>
+              <p style={{ color:'#4A5A70', marginBottom:20, lineHeight:1.5 }}>Your 30-day free trial has ended. Subscribe to keep creating quotes and invoices.</p>
             </>
           ) : (
             <>
               <h2 style={{ color:GOLD, marginBottom:8 }}>Subscribe to FieldQuote</h2>
-              <p style={{ color:'#9fb0c6', marginBottom:20, lineHeight:1.5 }}>Start your 30-day free trial. No charge until your trial ends.</p>
+              <p style={{ color:'#4A5A70', marginBottom:20, lineHeight:1.5 }}>Start your 30-day free trial. No charge until your trial ends.</p>
             </>
           )}
-          <div style={{ background:'#0a1e32', borderRadius:10, padding:'16px 20px', marginBottom:24 }}>
-            <div style={{ fontSize:36, fontWeight:700, color:GOLD }}>$39<span style={{ fontSize:16, color:'#9fb0c6', fontWeight:400 }}>/month</span></div>
-            <div style={{ color:'#7f98b0', fontSize:13, marginTop:4 }}>Unlimited quotes &amp; invoices · All features</div>
+          <div style={{ background:'#FFFFFF', borderRadius:10, padding:'16px 20px', marginBottom:24 }}>
+            <div style={{ fontSize:36, fontWeight:700, color:GOLD }}>$39<span style={{ fontSize:16, color:'#4A5A70', fontWeight:400 }}>/month</span></div>
+            <div style={{ color:'#5B6B82', fontSize:13, marginTop:4 }}>Unlimited quotes &amp; invoices · All features</div>
           </div>
           <button
             onClick={startCheckout}
             disabled={checkoutLoading}
-            style={{ width:'100%', padding:'13px 0', borderRadius:8, background:GOLD, color:NAVY, border:'none', fontWeight:700, fontSize:16, cursor:'pointer', marginBottom:12 }}
+            style={{ width:'100%', padding:'13px 0', borderRadius:8, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, fontSize:16, cursor:'pointer', marginBottom:12 }}
           >
             {checkoutLoading ? 'Redirecting to Stripe…' : isPastDue || isCanceled ? 'Resubscribe — $39/month' : 'Start Free Trial'}
           </button>
-          <button onClick={signOut} style={{ background:'transparent', border:'none', color:'#7f98b0', cursor:'pointer', fontSize:13 }}>Sign out ({user.email})</button>
+          <button onClick={signOut} style={{ background:'transparent', border:'none', color:'#5B6B82', cursor:'pointer', fontSize:13 }}>Sign out ({user.email})</button>
         </div>
       </div>
+    )
+  }
+
+  // ── Home screen ─────────────────────────────────────────────────────────────
+  if (activeView === 'home') {
+    return (
+      <>
+        <HomeScreen
+          docs={savedDocs}
+          alerts={paymentAlerts}
+          name={contractor || defaultContractor}
+          logoUrl={logoUrl}
+          email={user?.email || ''}
+          isAdmin={isAdmin}
+          trialDaysLeft={subscription?.status === 'trialing' && !isExempt ? trialDaysLeft : null}
+          onSubscribe={startCheckout}
+          onNewQuote={async () => { await newNumber(); setActiveView(null); window.scrollTo(0, 0) }}
+          onQuickEstimate={() => setShowQuickEstimate(true)}
+          onOpen={doc => { openDocument(doc); setActiveView(null); window.scrollTo(0, 0) }}
+          onNav={key => {
+            if (key === 'settings') { setShowSettings(true); setActiveView(null); window.scrollTo(0, 0) }
+            else setActiveView(key)
+          }}
+          onLogout={signOut}
+        />
+        {showQuickEstimate && (
+          <QuickEstimateModal
+            onClose={() => setShowQuickEstimate(false)}
+            onSaved={handleQuickSaved}
+            contractorNames={contractorNames}
+            defaultContractor={defaultContractor}
+            user={user}
+            accountId={accountId}
+            counter={counter}
+          />
+        )}
+      </>
     )
   }
 
@@ -2002,31 +2083,31 @@ export default function AppNew(){
     }
     const { label, icon } = VIEW_META[activeView] || { label: activeView, icon: '' }
     return (
-      <div style={{ minHeight:'100vh', background:NAVY, color:'#fff' }}>
+      <div style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D' }}>
         {/* Sticky breadcrumb nav */}
         <div className='no-print' style={{
           position:'sticky', top:0, zIndex:200,
-          background:'#071827', borderBottom:`2px solid ${GOLD}`,
+          background:'#FFFFFF', borderBottom:'2px solid #D5DEEA',
           padding:'10px 20px', display:'flex', alignItems:'center', gap:14,
         }}>
-          <img src={logoUrl || '/logo.svg'} alt='FieldQuote'
+          <img src={logoUrl || '/logo-light.svg'} alt='FieldQuote'
             style={{ height:38, width:'auto', objectFit:'contain', flexShrink:0 }} />
           <div style={{ width:1, height:30, background:'#1a3048', flexShrink:0 }} />
           <button
-            onClick={() => setActiveView(null)}
+            onClick={() => setActiveView('home')}
             style={{
               display:'flex', alignItems:'center', gap:6,
-              background:'#0f2740', color:'#fff',
-              border:`1px solid ${GOLD}`, borderRadius:6,
+              background:'#FFFFFF', color:'#0F1B2D',
+              border:'1px solid #D5DEEA', borderRadius:6,
               padding:'7px 14px', cursor:'pointer',
               fontWeight:700, fontSize:13, flexShrink:0,
               letterSpacing:'-0.2px',
             }}>
-            ← Back to Form
+            ← Home
           </button>
           <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-            <span style={{ color:'#556a80', fontSize:13 }}>FieldQuote</span>
-            <span style={{ color:'#334d66', fontSize:13 }}>/</span>
+            <span style={{ color:'#6B7A90', fontSize:13 }}>FieldQuote</span>
+            <span style={{ color:'#6B7A90', fontSize:13 }}>/</span>
             <span style={{ color:GOLD, fontWeight:700, fontSize:14 }}>{icon} {label}</span>
           </div>
         </div>
@@ -2036,23 +2117,23 @@ export default function AppNew(){
           {activeView === 'dashboard' && (
             <DashboardPanel
               docs={savedDocs} alerts={paymentAlerts}
-              onMarkPaid={markPhasePaid} onClose={() => setActiveView(null)}
+              onMarkPaid={markPhasePaid} onClose={() => setActiveView('home')}
               user={user} accountId={accountId}
               userRole={userRole} contractorNames={contractorNames}
             />
           )}
           {activeView === 'schedule' && (
-            <ScheduleCalendar user={user} accountId={accountId} isAdmin={isAdmin} onClose={() => setActiveView(null)} />
+            <ScheduleCalendar user={user} accountId={accountId} isAdmin={isAdmin} onClose={() => setActiveView('home')} />
           )}
           {activeView === 'clients' && (
             <ClientsPanel
               docs={savedDocs}
               onOpen={doc => { openDocument(doc); setActiveView(null) }}
-              onClose={() => setActiveView(null)}
+              onClose={() => setActiveView('home')}
             />
           )}
           {activeView === 'help' && (
-            <HelpPanel onClose={() => setActiveView(null)} userEmail={user?.email || ''} />
+            <HelpPanel onClose={() => setActiveView('home')} userEmail={user?.email || ''} />
           )}
         </div>
       </div>
@@ -2061,127 +2142,126 @@ export default function AppNew(){
   // ── End view routing ────────────────────────────────────────────────────────
 
   return (
-    <div className='invoice-root' style={{ minHeight:'100vh', background:NAVY, color:'#fff', padding:20 }}>
-      <div className='invoice-shell' style={{ maxWidth:980, margin:'0 auto', background:'#071827', padding:18, borderRadius:8 }}>
+    <div className='invoice-root' style={{ minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', padding:20 }}>
+      <div className='invoice-shell' style={{ maxWidth:980, margin:'0 auto', background:'#FFFFFF', padding:18, borderRadius:8 }}>
 
         {subscription?.status === 'trialing' && !isExempt && (
-          <div className='no-print trial-banner' style={{ margin:'-18px -18px 18px -18px', padding:'10px 20px', background: trialDaysLeft <= 7 ? '#2a0e00' : '#0f1e0a', borderBottom:`2px solid ${trialDaysLeft <= 7 ? '#e87040' : GOLD}`, borderRadius:'8px 8px 0 0', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12 }}>
+          <div className='no-print trial-banner' style={{ margin:'-18px -18px 18px -18px', padding:'10px 20px', background: trialDaysLeft <= 7 ? '#FFF6EA' : '#EAF1FE', borderBottom:`2px solid ${trialDaysLeft <= 7 ? '#e87040' : GOLD}`, borderRadius:'8px 8px 0 0', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12 }}>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <span style={{ fontSize:18, lineHeight:1 }}>{trialDaysLeft <= 7 ? '⚠' : '🕐'}</span>
               <div>
-                <span style={{ color: trialDaysLeft <= 7 ? '#e87040' : GOLD, fontWeight:700, fontSize:13 }}>
+                <span style={{ color: trialDaysLeft <= 7 ? '#B85F00' : GOLD, fontWeight:700, fontSize:13 }}>
                   {trialDaysLeft === 0 ? 'Free trial expired' : `Free trial — ${trialDaysLeft} day${trialDaysLeft !== 1 ? 's' : ''} remaining`}
                 </span>
-                <span style={{ color:'#9fb0c6', fontSize:12, marginLeft:8 }}>
+                <span style={{ color:'#4A5A70', fontSize:12, marginLeft:8 }}>
                   {trialDaysLeft === 0 ? 'Subscribe to keep your access.' : 'Subscribe before your trial ends to avoid interruption.'}
                 </span>
               </div>
             </div>
-            <button onClick={startCheckout} disabled={checkoutLoading} className='trial-subscribe-btn' style={{ background:GOLD, color:NAVY, border:'none', padding:'7px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap', flexShrink:0 }}>
+            <button onClick={startCheckout} disabled={checkoutLoading} className='trial-subscribe-btn' style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'7px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap', flexShrink:0 }}>
               {checkoutLoading ? 'Redirecting…' : 'Subscribe — $39/mo'}
             </button>
           </div>
         )}
 
         <div className='invoice-header screen-only' style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-          <img src={logoUrl || '/logo.svg'} alt={logoUrl ? profileCompany || 'Logo' : 'FieldQuote'} style={{ height:64, width:'auto', maxWidth:200, objectFit:'contain' }} />
-          <div style={{ textAlign:'right' }}><div style={{ color:'#9fb0c6' }}>{docType.toUpperCase()}</div><div style={{ color:GOLD, fontWeight:700 }}>{docNumber}</div></div>
+          <img src={logoUrl || '/logo-light.svg'} alt={logoUrl ? profileCompany || 'Logo' : 'FieldQuote'} style={{ height:64, width:'auto', maxWidth:200, objectFit:'contain' }} />
+          <div style={{ textAlign:'right' }}><div style={{ color:'#4A5A70' }}>{docType.toUpperCase()}</div><div style={{ color:GOLD, fontWeight:700 }}>{docNumber}</div></div>
         </div>
 
         <div className='screen-only'>
           <div className='no-print' style={{ marginTop:12, display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
+          <button onClick={()=>{ setActiveView('home'); window.scrollTo(0, 0) }}
+            style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1.5px solid #D5DEEA', padding:'8px 14px', borderRadius:6, fontWeight:700, fontSize:13, cursor:'pointer', flexShrink:0, whiteSpace:'nowrap' }}>
+            ← Home
+          </button>
           <button onClick={()=>setShowQuickEstimate(true)}
-            style={{ background:GOLD, color:NAVY, border:'none', padding:'8px 14px', borderRadius:6, fontWeight:700, fontSize:13, cursor:'pointer', flexShrink:0, whiteSpace:'nowrap', letterSpacing:'-0.2px' }}>
+            style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'8px 14px', borderRadius:6, fontWeight:700, fontSize:13, cursor:'pointer', flexShrink:0, whiteSpace:'nowrap', letterSpacing:'-0.2px' }}>
             ⚡ Quick Estimate
           </button>
           {contractorNames.map(name => (
-            <button key={name} onClick={()=>setContractor(name)} style={{ padding:8, borderRadius:6, background: contractor===name ? GOLD : '#0f2740', color: contractor===name ? NAVY : '#fff' }}>{name}</button>
+            <button key={name} onClick={()=>setContractor(name)} style={{ padding:8, borderRadius:6, background: contractor===name ? GOLD : '#FFFFFF', color: contractor===name ? '#FFFFFF' : '#0F1B2D' }}>{name}</button>
           ))}
           {/* Hamburger — only visible on mobile via CSS */}
           <button className='mobile-menu-btn' onClick={()=>setMenuOpen(m=>!m)}
-            style={{ marginLeft:'auto', background: menuOpen ? GOLD : '#0f2740', color: menuOpen ? NAVY : '#fff', border:`1px solid ${GOLD}`, padding:'8px 12px', borderRadius:6, fontSize:18, lineHeight:1, flexShrink:0, cursor:'pointer' }}>
+            style={{ marginLeft:'auto', background: menuOpen ? GOLD : '#FFFFFF', color: menuOpen ? '#FFFFFF' : '#0F1B2D', border:'1px solid #D5DEEA', padding:'8px 12px', borderRadius:6, fontSize:18, lineHeight:1, flexShrink:0, cursor:'pointer' }}>
             {menuOpen ? '✕' : '☰'}
           </button>
           {/* Nav buttons — hidden on mobile, shown as column when menuOpen */}
           <div className={`toolbar-nav${menuOpen ? ' toolbar-nav-open' : ''}`} style={{ marginLeft:'auto', display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
-            <label style={{ color:'#9fb0c6' }}><input type='radio' checked={docType==='quote'} onChange={()=>setDocType('quote')} /> Quote</label>
-            <label style={{ color:'#9fb0c6' }}><input type='radio' checked={docType==='invoice'} onChange={()=>setDocType('invoice')} /> Invoice</label>
-            <button onClick={convertToInvoice} style={{ background:GOLD, color:NAVY, padding:8, borderRadius:6 }}>Convert to Invoice</button>
-            <button onClick={saveDocument} disabled={isReadOnly} style={{ background: isReadOnly ? '#1a1a2e' : '#0f2740', color: isReadOnly ? '#555' : '#fff', border:`1px solid ${isReadOnly ? '#333' : GOLD}`, padding:8, borderRadius:6, cursor: isReadOnly ? 'not-allowed' : 'pointer' }}>Save Document</button>
-            {isAdmin && <button onClick={() => setActiveView('dashboard')} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>📊 Dashboard</button>}
-            <button onClick={() => setActiveView('schedule')} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>📅 Schedule</button>
-            <button onClick={() => setActiveView('clients')} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>👤 Clients</button>
-            <button onClick={sendEmail} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>Send Email</button>
+            <label style={{ color:'#4A5A70' }}><input type='radio' checked={docType==='quote'} onChange={()=>setDocType('quote')} /> Quote</label>
+            <label style={{ color:'#4A5A70' }}><input type='radio' checked={docType==='invoice'} onChange={()=>setDocType('invoice')} /> Invoice</label>
+            <button onClick={convertToInvoice} style={{ background:GOLD, color:'#FFFFFF', padding:8, borderRadius:6 }}>Convert to Invoice</button>
+            <button onClick={saveDocument} disabled={isReadOnly} style={{ background: isReadOnly ? '#EEF2F8' : '#FFFFFF', color: isReadOnly ? '#6B7A90' : '#0F1B2D', border:`1px solid ${isReadOnly ? '#333' : GOLD}`, padding:8, borderRadius:6, cursor: isReadOnly ? 'not-allowed' : 'pointer' }}>Save Document</button>
+            <button onClick={sendEmail} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>Send Email</button>
             {docType === 'quote' && (
               <button
                 onClick={() => quoteOptions?.length ? setShowOptionsModal(true) : openOptionsEditor()}
                 title="Create multiple pricing options for the client to choose from"
-                style={{ background: selectedOptionIdx != null ? '#1a3d1a' : quoteOptions?.length ? '#0d2b1a' : '#0f2740', color: selectedOptionIdx != null ? '#4caf50' : quoteOptions?.length ? '#4caf50' : '#fff', border:`1px solid ${selectedOptionIdx != null ? '#4caf50' : quoteOptions?.length ? '#4caf50' : GOLD}`, padding:8, borderRadius:6, cursor:'pointer' }}>
+                style={{ background: selectedOptionIdx != null ? '#E6F6EE' : quoteOptions?.length ? '#E6F6EE' : '#FFFFFF', color: selectedOptionIdx != null ? '#1B7F4B' : quoteOptions?.length ? '#1B7F4B' : '#0F1B2D', border:`1px solid ${selectedOptionIdx != null ? '#4caf50' : quoteOptions?.length ? '#4caf50' : GOLD}`, padding:8, borderRadius:6, cursor:'pointer' }}>
                 {selectedOptionIdx != null ? '✓ Option Chosen' : '◈ Options'}
               </button>
             )}
-            <label style={{ color:'#9fb0c6', display:'flex', alignItems:'center', gap:4, userSelect:'none' }}><input type='checkbox' checked={includePhotos} onChange={e=>setIncludePhotos(e.target.checked)} /> Photos</label>
-            <button onClick={printDoc} style={{ background:GOLD, color:NAVY, padding:8, borderRadius:6 }}>Print / PDF</button>
-            <button onClick={() => setActiveView('help')} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>❓ Help</button>
-            {isAdmin && <button onClick={()=>setShowSettings(s=>!s)} style={{ background:showSettings ? GOLD : '#0f2740', color:showSettings ? NAVY : '#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>Settings</button>}
+            <label style={{ color:'#4A5A70', display:'flex', alignItems:'center', gap:4, userSelect:'none' }}><input type='checkbox' checked={includePhotos} onChange={e=>setIncludePhotos(e.target.checked)} /> Photos</label>
+            <button onClick={printDoc} style={{ background:GOLD, color:'#FFFFFF', padding:8, borderRadius:6 }}>Print / PDF</button>
+            <button onClick={() => setActiveView('help')} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>❓ Help</button>
+            {isAdmin && <button onClick={()=>setShowSettings(s=>!s)} style={{ background:showSettings ? GOLD : '#FFFFFF', color:showSettings ? '#FFFFFF' : '#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>Settings</button>}
             <button onClick={requestSignature} disabled={sigRequestLoading}
-              style={{ background: signedAt ? '#1a3d1a' : showSigModal ? GOLD : '#0f2740', color: signedAt ? '#4caf50' : showSigModal ? NAVY : '#fff', border:`1px solid ${signedAt ? '#4caf50' : GOLD}`, padding:8, borderRadius:6, cursor:'pointer' }}>
+              style={{ background: signedAt ? '#E6F6EE' : showSigModal ? GOLD : '#FFFFFF', color: signedAt ? '#1B7F4B' : showSigModal ? '#FFFFFF' : '#0F1B2D', border:`1px solid ${signedAt ? '#4caf50' : GOLD}`, padding:8, borderRadius:6, cursor:'pointer' }}>
               {sigRequestLoading ? '…' : signedAt ? '✓ Signed' : '✍ Signature'}
             </button>
             {docType === 'invoice' && (
               <button onClick={generatePaymentLink} disabled={paymentLinkLoading}
-                style={{ background: showPaymentLinkModal ? GOLD : '#0f2740', color: showPaymentLinkModal ? NAVY : '#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6, cursor:'pointer' }}>
+                style={{ background: showPaymentLinkModal ? GOLD : '#FFFFFF', color: showPaymentLinkModal ? '#FFFFFF' : '#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6, cursor:'pointer' }}>
                 {paymentLinkLoading ? '…' : '$ Pay Link'}
               </button>
             )}
-            <button onClick={signOut} style={{ background:'#7a0a0a', color:'#fff', padding:8, borderRadius:6, border:`1px solid ${GOLD}` }}>Logout</button>
-            <span className='toolbar-email' style={{ color:'#9fb0c6' }}>{user?.email}</span>
           </div>
           {!isAdmin && (
             <div style={{ width:'100%', marginTop:6, display:'flex', gap:8, alignItems:'center' }}>
-              <span style={{ background:'#1a2840', color:'#9fb0c6', border:'1px solid #334', padding:'3px 10px', borderRadius:10, fontSize:11, fontWeight:600, letterSpacing:'0.5px' }}>
+              <span style={{ background:'#EEF2F8', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'3px 10px', borderRadius:10, fontSize:11, fontWeight:600, letterSpacing:'0.5px' }}>
                 Team Member
               </span>
-              <span style={{ color:'#7f98b0', fontSize:12 }}>
+              <span style={{ color:'#5B6B82', fontSize:12 }}>
                 You can create &amp; edit quotes, convert to invoice, and log your own mileage.
               </span>
             </div>
           )}
           {isReadOnly && (
-            <div style={{ width:'100%', marginTop:6, background:'#1a0a00', border:'1px solid #7a3a00', borderRadius:6, padding:'8px 14px', display:'flex', alignItems:'center', gap:8 }}>
-              <span style={{ color:'#e87040', fontSize:13, fontWeight:700 }}>Read-only:</span>
-              <span style={{ color:'#c9a06c', fontSize:13 }}>This invoice has been created and cannot be edited by team members.</span>
+            <div style={{ width:'100%', marginTop:6, background:'#FFF6EA', border:'1px solid #FBDDB5', borderRadius:6, padding:'8px 14px', display:'flex', alignItems:'center', gap:8 }}>
+              <span style={{ color:'#B85F00', fontSize:13, fontWeight:700 }}>Read-only:</span>
+              <span style={{ color:'#8A4B05', fontSize:13 }}>This invoice has been created and cannot be edited by team members.</span>
             </div>
           )}
           {saveMessage ? <div style={{ color:GOLD, marginTop:8, fontWeight:700, width:'100%' }}>{saveMessage}</div> : null}
         </div>
 
         {showSigModal && (
-          <div className='no-print' style={{ marginTop:12, background:'#041827', borderRadius:10, padding:20 }}>
+          <div className='no-print' style={{ marginTop:12, background:'#F3F6FB', borderRadius:10, padding:20 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
               <h4 style={{ color:GOLD, margin:0 }}>Signature Request</h4>
-              <button onClick={()=>setShowSigModal(false)} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+              <button onClick={()=>setShowSigModal(false)} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
             </div>
             {signedAt ? (
               <div>
-                <div style={{ color:'#4caf50', fontWeight:700, marginBottom:6, fontSize:15 }}>✓ Signed by {signerName}</div>
-                <div style={{ color:'#9fb0c6', fontSize:13, marginBottom:12 }}>Signed on {new Date(signedAt).toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' })}</div>
+                <div style={{ color:'#1B7F4B', fontWeight:700, marginBottom:6, fontSize:15 }}>✓ Signed by {signerName}</div>
+                <div style={{ color:'#4A5A70', fontSize:13, marginBottom:12 }}>Signed on {new Date(signedAt).toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' })}</div>
                 {signatureData && <img src={signatureData} alt='Client signature' style={{ height:72, background:'#fff', borderRadius:6, padding:8, display:'block' }} />}
               </div>
             ) : (
               <>
-                <div style={{ color:'#9fb0c6', marginBottom:12, fontSize:14 }}>
-                  Share this link with <strong style={{ color:'#fff' }}>{client || 'your client'}</strong> so they can sign on their phone or computer:
+                <div style={{ color:'#4A5A70', marginBottom:12, fontSize:14 }}>
+                  Share this link with <strong style={{ color:'#0F1B2D' }}>{client || 'your client'}</strong> so they can sign on their phone or computer:
                 </div>
                 <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
                   <input readOnly value={`${window.location.origin}/?sign=${signatureToken}`}
-                    style={{ flex:1, minWidth:200, padding:10, borderRadius:6, border:'1px solid #334', background:'#0a1e32', color:'#9fb0c6', fontSize:13 }} />
+                    style={{ flex:1, minWidth:200, padding:10, borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#4A5A70', fontSize:13 }} />
                   <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/?sign=${signatureToken}`).then(()=>setSaveMessage('Signature link copied!'))}
-                    style={{ background:GOLD, color:NAVY, border:'none', padding:'10px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap' }}>
+                    style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'10px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap' }}>
                     Copy Link
                   </button>
                 </div>
-                <div style={{ marginTop:10, color:'#7f98b0', fontSize:12 }}>
+                <div style={{ marginTop:10, color:'#5B6B82', fontSize:12 }}>
                   The client opens the link, sees the {docType} summary, draws their signature with a finger, and submits. The signed copy will appear here automatically.
                 </div>
               </>
@@ -2190,78 +2270,78 @@ export default function AppNew(){
         )}
 
         {showPaymentLinkModal && docType === 'invoice' && (
-          <div className='no-print' style={{ marginTop:12, background:'#041827', borderRadius:10, padding:20 }}>
+          <div className='no-print' style={{ marginTop:12, background:'#F3F6FB', borderRadius:10, padding:20 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
               <h4 style={{ color:GOLD, margin:0 }}>Payment Link</h4>
-              <button onClick={()=>setShowPaymentLinkModal(false)} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+              <button onClick={()=>setShowPaymentLinkModal(false)} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
             </div>
-            <div style={{ color:'#9fb0c6', marginBottom:12, fontSize:14 }}>
-              Send this link to <strong style={{ color:'#fff' }}>{client || 'your client'}</strong> so they can pay <strong style={{ color:GOLD }}>{formatCurrency(displayTotal)}</strong> securely online:
+            <div style={{ color:'#4A5A70', marginBottom:12, fontSize:14 }}>
+              Send this link to <strong style={{ color:'#0F1B2D' }}>{client || 'your client'}</strong> so they can pay <strong style={{ color:GOLD }}>{formatCurrency(displayTotal)}</strong> securely online:
             </div>
             <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
               <input readOnly value={paymentLinkUrl || ''}
-                style={{ flex:1, minWidth:200, padding:10, borderRadius:6, border:'1px solid #334', background:'#0a1e32', color:'#9fb0c6', fontSize:13 }} />
+                style={{ flex:1, minWidth:200, padding:10, borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#4A5A70', fontSize:13 }} />
               <button
                 onClick={() => navigator.clipboard.writeText(paymentLinkUrl).then(() => setSaveMessage('Payment link copied!'))}
-                style={{ background:GOLD, color:NAVY, border:'none', padding:'10px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap' }}>
+                style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'10px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap' }}>
                 Copy Link
               </button>
             </div>
-            <div style={{ marginTop:10, color:'#7f98b0', fontSize:12 }}>
+            <div style={{ marginTop:10, color:'#5B6B82', fontSize:12 }}>
               The client clicks the link, enters their card details, and pays securely via Stripe. This invoice will be marked Paid automatically once payment clears.
             </div>
             {history.find(h => h.entry === 'paid:stripe') && (
-              <div style={{ marginTop:10, color:'#4caf50', fontWeight:700, fontSize:14 }}>✓ Payment received via Stripe</div>
+              <div style={{ marginTop:10, color:'#1B7F4B', fontWeight:700, fontSize:14 }}>✓ Payment received via Stripe</div>
             )}
           </div>
         )}
 
         {showOptionsModal && quoteOptions?.length > 0 && (
-          <div className='no-print' style={{ marginTop:12, background:'#041827', borderRadius:10, padding:20 }}>
+          <div className='no-print' style={{ marginTop:12, background:'#F3F6FB', borderRadius:10, padding:20 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
               <h4 style={{ color:GOLD, margin:0 }}>◈ Multi-Option Quote</h4>
               <div style={{ display:'flex', gap:8 }}>
                 <button onClick={() => { setShowOptionsModal(false); openOptionsEditor() }}
-                  style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:13 }}>Edit Options</button>
+                  style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:13 }}>Edit Options</button>
                 <button onClick={() => setShowOptionsModal(false)}
-                  style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:13 }}>✕ Close</button>
+                  style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:13 }}>✕ Close</button>
               </div>
             </div>
 
             {selectedOptionIdx != null && quoteOptions[selectedOptionIdx] ? (
               <div>
-                <div style={{ background:'#1a3d1a', border:'1px solid #4caf50', borderRadius:8, padding:'14px 16px', marginBottom:14, display:'flex', alignItems:'center', gap:12 }}>
+                <div style={{ background:'#E6F6EE', border:'1px solid #9BD3B5', borderRadius:8, padding:'14px 16px', marginBottom:14, display:'flex', alignItems:'center', gap:12 }}>
                   <span style={{ fontSize:24 }}>✅</span>
                   <div>
-                    <div style={{ color:'#4caf50', fontWeight:700, fontSize:16 }}>Client Selected: {quoteOptions[selectedOptionIdx].label}</div>
-                    <div style={{ color:'#9fb0c6', fontSize:14, marginTop:2 }}>{formatCurrency(quoteOptions[selectedOptionIdx].total)}{quoteOptions[selectedOptionIdx].description ? ` — ${quoteOptions[selectedOptionIdx].description}` : ''}</div>
+                    <div style={{ color:'#1B7F4B', fontWeight:700, fontSize:16 }}>Client Selected: {quoteOptions[selectedOptionIdx].label}</div>
+                    <div style={{ color:'#4A5A70', fontSize:14, marginTop:2 }}>{formatCurrency(quoteOptions[selectedOptionIdx].total)}{quoteOptions[selectedOptionIdx].description ? ` — ${quoteOptions[selectedOptionIdx].description}` : ''}</div>
                   </div>
                 </div>
-                <button onClick={applySelectedOption} style={{ background:GOLD, color:NAVY, border:'none', padding:'11px 0', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:14, width:'100%', marginBottom:8 }}>
+                <button onClick={applySelectedOption} style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'11px 0', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:14, width:'100%', marginBottom:8 }}>
                   Apply This Selection to Quote
                 </button>
-                <div style={{ color:'#7f98b0', fontSize:12, textAlign:'center' }}>Updates notes, marks quote as approved, and saves.</div>
+                <div style={{ color:'#5B6B82', fontSize:12, textAlign:'center' }}>Updates notes, marks quote as approved, and saves.</div>
               </div>
             ) : (
               <>
-                <div style={{ color:'#9fb0c6', marginBottom:12, fontSize:14 }}>
-                  Share this link with <strong style={{ color:'#fff' }}>{client || 'your client'}</strong> so they can view all options and choose one:
+                <div style={{ color:'#4A5A70', marginBottom:12, fontSize:14 }}>
+                  Share this link with <strong style={{ color:'#0F1B2D' }}>{client || 'your client'}</strong> so they can view all options and choose one:
                 </div>
                 <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12 }}>
                   <input readOnly value={`${window.location.origin}/?options=${optionsToken}`}
-                    style={{ flex:1, minWidth:200, padding:10, borderRadius:6, border:'1px solid #334', background:'#0a1e32', color:'#9fb0c6', fontSize:13 }} />
+                    style={{ flex:1, minWidth:200, padding:10, borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#4A5A70', fontSize:13 }} />
                   <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/?options=${optionsToken}`).then(()=>setSaveMessage('Options link copied!'))}
-                    style={{ background:GOLD, color:NAVY, border:'none', padding:'10px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap' }}>
+                    style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'10px 16px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:13, whiteSpace:'nowrap' }}>
                     Copy Link
                   </button>
                 </div>
                 <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-                  <button onClick={refreshOptionsStatus} style={{ background:'#0f2740', color:'#9fb0c6', border:'1px solid #334', padding:'6px 14px', borderRadius:6, cursor:'pointer', fontSize:13 }}>
+                  <button onClick={refreshOptionsStatus} style={{ background:'#FFFFFF', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'6px 14px', borderRadius:6, cursor:'pointer', fontSize:13 }}>
                     ↻ Check Status
                   </button>
-                  <span style={{ color:'#556a80', fontSize:12 }}>Check if client has made a selection</span>
+                  <span style={{ color:'#6B7A90', fontSize:12 }}>Check if client has made a selection</span>
                 </div>
-                <div style={{ marginTop:10, color:'#7f98b0', fontSize:12 }}>
+                <div style={{ marginTop:10, color:'#5B6B82', fontSize:12 }}>
                   Client sees all {quoteOptions.length} options with descriptions, services, and pricing — then taps to choose.
                 </div>
               </>
@@ -2318,15 +2398,15 @@ export default function AppNew(){
           if (dueToday) parts.push(`${dueToday} due today`)
           if (dueSoon)  parts.push(`${dueSoon} due this week`)
           return (
-            <div className='no-print' style={{ margin:'10px 0 0', padding:'10px 16px', background:'#1c0e00', border:'1px solid #e8a020', borderRadius:8, display:'flex', justifyContent:'space-between', alignItems:'center', gap:12 }}>
+            <div className='no-print' style={{ margin:'10px 0 0', padding:'10px 16px', background:'#FFF6EA', border:'1px solid #FBDDB5', borderRadius:8, display:'flex', justifyContent:'space-between', alignItems:'center', gap:12 }}>
               <div style={{ display:'flex', alignItems:'center', gap:10 }}>
                 <span style={{ fontSize:20, lineHeight:1 }}>⚠</span>
                 <div>
-                  <span style={{ color:'#e8a020', fontWeight:700 }}>{parts.join(' · ')}</span>
-                  <span style={{ color:'#9fb0c6', marginLeft:8, fontSize:13 }}>payment phase{urgent !== 1 ? 's' : ''}</span>
+                  <span style={{ color:'#B85F00', fontWeight:700 }}>{parts.join(' · ')}</span>
+                  <span style={{ color:'#4A5A70', marginLeft:8, fontSize:13 }}>payment phase{urgent !== 1 ? 's' : ''}</span>
                 </div>
               </div>
-              <button onClick={() => setActiveView('dashboard')} style={{ background:'#e8a020', color:NAVY, border:'none', padding:'6px 14px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:12, whiteSpace:'nowrap' }}>View</button>
+              <button onClick={() => setActiveView('dashboard')} style={{ background:'#B85F00', color:'#FFFFFF', border:'none', padding:'6px 14px', borderRadius:6, cursor:'pointer', fontWeight:700, fontSize:12, whiteSpace:'nowrap' }}>View</button>
             </div>
           )
         })()}
@@ -2334,105 +2414,105 @@ export default function AppNew(){
 
         <div className='form-grid-3' style={{ marginTop:14, display:'grid', gridTemplateColumns:'1fr 1fr 1fr 1fr 1fr', gap:12 }}>
           <div>
-            <label style={{ color:'#9fb0c6' }}>Client</label>
+            <label style={{ color:'#4A5A70' }}>Client</label>
             <input value={client} onChange={e=>setClient(e.target.value)} style={{ width:'100%', padding:8, marginTop:6 }} />
           </div>
           <div className='no-print'>
-            <label style={{ color:'#9fb0c6' }}>Client Email <span style={{ color:'#556a80', fontWeight:400, fontSize:11 }}>— for emails</span></label>
+            <label style={{ color:'#4A5A70' }}>Client Email <span style={{ color:'#6B7A90', fontWeight:400, fontSize:11 }}>— for emails</span></label>
             <input type='email' value={clientEmail} onChange={e=>setClientEmail(e.target.value)} placeholder='client@example.com'
-              style={{ width:'100%', padding:8, marginTop:6, background:'#0a1e32', color:'#fff', border:'1px solid #223', borderRadius:4 }} />
+              style={{ width:'100%', padding:8, marginTop:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', borderRadius:4 }} />
           </div>
           <div>
-            <label style={{ color:'#9fb0c6' }}>Address</label>
+            <label style={{ color:'#4A5A70' }}>Address</label>
             <input value={address} onChange={e=>setAddress(e.target.value)} style={{ width:'100%', padding:8, marginTop:6 }} />
           </div>
           <div className='no-print'>
-            <label style={{ color:'#9fb0c6' }}>Schedule Date</label>
-            <input type='date' value={scheduleDate} onChange={e=>{ setScheduleDate(e.target.value); scheduleDateRef.current = e.target.value }} style={{ width:'100%', padding:8, marginTop:6, background:'#0a1e32', color:'#fff', border:'1px solid #223', borderRadius:4 }} />
+            <label style={{ color:'#4A5A70' }}>Schedule Date</label>
+            <input type='date' value={scheduleDate} onChange={e=>{ setScheduleDate(e.target.value); scheduleDateRef.current = e.target.value }} style={{ width:'100%', padding:8, marginTop:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', borderRadius:4 }} />
           </div>
         </div>
 
-        <section className='no-print' style={{ marginTop:14, background:'#041827', padding:12, borderRadius:8 }}>
+        <section className='no-print' style={{ marginTop:14, background:'#F3F6FB', padding:12, borderRadius:8 }}>
           <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:10 }}>
             <h4 style={{ color:GOLD, margin:0 }}>Client Photos</h4>
             {client.trim() ? (
-              <label style={{ background:GOLD, color:NAVY, padding:'5px 12px', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:600 }}>
+              <label style={{ background:GOLD, color:'#FFFFFF', padding:'5px 12px', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:600 }}>
                 {photoUploading ? 'Uploading…' : '+ Add Photos'}
                 <input type='file' multiple accept='image/*' style={{ display:'none' }} disabled={photoUploading}
                   onChange={e => { Array.from(e.target.files).forEach(f => uploadPhoto(f)); e.target.value = '' }} />
               </label>
-            ) : <span style={{ color:'#7f98b0', fontSize:12 }}>Enter a client name to manage photos</span>}
+            ) : <span style={{ color:'#5B6B82', fontSize:12 }}>Enter a client name to manage photos</span>}
             {photoMessage ? <span style={{ color:GOLD, fontSize:12 }}>{photoMessage}</span> : null}
           </div>
           {photosLoading ? (
-            <div style={{ color:'#9fb0c6', fontSize:13 }}>Loading…</div>
+            <div style={{ color:'#4A5A70', fontSize:13 }}>Loading…</div>
           ) : clientPhotos.length === 0 && client.trim() ? (
-            <div style={{ color:'#7f98b0', fontSize:13 }}>No photos yet for this client.</div>
+            <div style={{ color:'#5B6B82', fontSize:13 }}>No photos yet for this client.</div>
           ) : (
             <div style={{ display:'flex', flexWrap:'wrap', gap:10 }}>
               {clientPhotos.map(photo => (
                 <div key={photo.id} style={{ position:'relative' }}>
                   <img src={getPhotoUrl(photo.file_path || photo.storage_path)} alt={photo.file_name || 'photo'}
-                    style={{ width:130, height:130, objectFit:'cover', borderRadius:6, border:'1px solid #1a3450', display:'block' }} />
+                    style={{ width:130, height:130, objectFit:'cover', borderRadius:6, border:'1px solid #D5DEEA', display:'block' }} />
                   <button onClick={()=>deletePhoto(photo)}
-                    style={{ position:'absolute', top:4, right:4, background:'rgba(122,10,10,0.9)', color:'#fff', border:'none', borderRadius:4, padding:'2px 7px', cursor:'pointer', fontSize:12 }}>✕</button>
+                    style={{ position:'absolute', top:4, right:4, background:'rgba(122,10,10,0.9)', color:'#0F1B2D', border:'none', borderRadius:4, padding:'2px 7px', cursor:'pointer', fontSize:12 }}>✕</button>
                 </div>
               ))}
             </div>
           )}
         </section>
 
-        <section className={!showFixturesPrint ? 'no-print' : undefined} style={{ marginTop:14, background:'#041827', padding:12, borderRadius:8 }}>
+        <section className={!showFixturesPrint ? 'no-print' : undefined} style={{ marginTop:14, background:'#F3F6FB', padding:12, borderRadius:8 }}>
           <div className='fixtures-row' style={{ display:'flex', gap:12, alignItems:'center', flexWrap:'wrap' }}>
-            <div><label style={{ color:'#9fb0c6' }}>{getUnitLabel(fixtureType)}</label><input type='number' value={houses} onChange={e=>setHouses(Number(e.target.value)||0)} style={{ width:80, marginLeft:6 }} /></div>
-            <div><label style={{ color:'#9fb0c6' }}>Property Type</label><select value={fixtureType} onChange={e=>setFixtureType(e.target.value)} style={{ padding:8, marginLeft:6, borderRadius:4 }}><option>Residential</option><option>Multi-family</option><option>Commercial</option><option>Industrial</option></select></div>
-            <div><label style={{ color:'#9fb0c6' }}>Project Type</label><select value={projectType} onChange={e=>setProjectType(e.target.value)} style={{ padding:8, marginLeft:6, borderRadius:4 }}><option>New Construction</option><option>Service/Replacement</option><option>Commercial</option><option>Industrial</option></select></div>
-            <div><label style={{ color:'#9fb0c6' }}>Fixtures / {getUnitLabel(fixtureType).replace(/s$/, '')}</label><input type='number' value={fixturesPerHouse} onChange={e=>setFixturesPerHouse(Number(e.target.value)||0)} style={{ width:80, marginLeft:6 }} /></div>
-            <div><label style={{ color:'#9fb0c6' }}>Price / Fixture</label><MoneyInput value={pricePerFixture} onChange={setPricePerFixture} style={{ width:100, marginLeft:6 }} /></div>
-            <div style={{ marginLeft:'auto', textAlign:'right' }}><div style={{ color:'#9fb0c6' }}>Base</div><div style={{ color:GOLD, fontWeight:700 }}>{formatCurrency(base)}</div></div>
+            <div><label style={{ color:'#4A5A70' }}>{getUnitLabel(fixtureType)}</label><input type='number' value={houses} onChange={e=>setHouses(Number(e.target.value)||0)} style={{ width:80, marginLeft:6 }} /></div>
+            <div><label style={{ color:'#4A5A70' }}>Property Type</label><select value={fixtureType} onChange={e=>setFixtureType(e.target.value)} style={{ padding:8, marginLeft:6, borderRadius:4 }}><option>Residential</option><option>Multi-family</option><option>Commercial</option><option>Industrial</option></select></div>
+            <div><label style={{ color:'#4A5A70' }}>Project Type</label><select value={projectType} onChange={e=>setProjectType(e.target.value)} style={{ padding:8, marginLeft:6, borderRadius:4 }}><option>New Construction</option><option>Service/Replacement</option><option>Commercial</option><option>Industrial</option></select></div>
+            <div><label style={{ color:'#4A5A70' }}>Fixtures / {getUnitLabel(fixtureType).replace(/s$/, '')}</label><input type='number' value={fixturesPerHouse} onChange={e=>setFixturesPerHouse(Number(e.target.value)||0)} style={{ width:80, marginLeft:6 }} /></div>
+            <div><label style={{ color:'#4A5A70' }}>Price / Fixture</label><MoneyInput value={pricePerFixture} onChange={setPricePerFixture} style={{ width:100, marginLeft:6 }} /></div>
+            <div style={{ marginLeft:'auto', textAlign:'right' }}><div style={{ color:'#4A5A70' }}>Base</div><div style={{ color:GOLD, fontWeight:700 }}>{formatCurrency(base)}</div></div>
           </div>
           <div className='phase-boxes' style={{ marginTop:10, display:'flex', gap:10, flexWrap:'wrap' }}>
             {projectType === 'New Construction' ? (
               <>
                 {phasePctSum !== 100 && (
-                  <div className='no-print' style={{ width:'100%', padding:'6px 10px', background:'#3a2000', border:'1px solid #c9a84c', borderRadius:6, color:'#f5c94a', fontSize:13, marginBottom:4 }}>
+                  <div className='no-print' style={{ width:'100%', padding:'6px 10px', background:'#FFF6EA', border:'1px solid #D5DEEA', borderRadius:6, color:'#8A4B05', fontSize:13, marginBottom:4 }}>
                     Warning: phase percentages add up to {phasePctSum}% (should be 100%)
                   </div>
                 )}
-                <div className={!includeUnderground ? 'no-print' : undefined} style={{ padding:8, background:'#022026', borderRadius:6, flex:1, minWidth:200 }}>
+                <div className={!includeUnderground ? 'no-print' : undefined} style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1, minWidth:200 }}>
                   <label style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
                     <input type='checkbox' checked={includeUnderground} onChange={e=>setIncludeUnderground(e.target.checked)} />
                     <input className='no-print' type='number' value={undergroundPct} onChange={e=>setUndergroundPct(Number(e.target.value)||0)} style={{ width:52, padding:'3px 5px', borderRadius:4, fontSize:13 }} />
-                    <span style={{ color:'#9fb0c6' }}>% Underground</span>
+                    <span style={{ color:'#4A5A70' }}>% Underground</span>
                   </label>
                   <div><strong style={{ color:GOLD }}>{formatCurrency(phases.underground)}</strong></div>
                 </div>
-                <div className={!includeRough ? 'no-print' : undefined} style={{ padding:8, background:'#022026', borderRadius:6, flex:1, minWidth:200 }}>
+                <div className={!includeRough ? 'no-print' : undefined} style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1, minWidth:200 }}>
                   <label style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
                     <input type='checkbox' checked={includeRough} onChange={e=>setIncludeRough(e.target.checked)} />
                     <input className='no-print' type='number' value={roughPct} onChange={e=>setRoughPct(Number(e.target.value)||0)} style={{ width:52, padding:'3px 5px', borderRadius:4, fontSize:13 }} />
-                    <span style={{ color:'#9fb0c6' }}>% Rough-In</span>
+                    <span style={{ color:'#4A5A70' }}>% Rough-In</span>
                   </label>
                   <div><strong style={{ color:GOLD }}>{formatCurrency(phases.rough)}</strong></div>
                 </div>
-                <div className={!includeTrim ? 'no-print' : undefined} style={{ padding:8, background:'#022026', borderRadius:6, flex:1, minWidth:200 }}>
+                <div className={!includeTrim ? 'no-print' : undefined} style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1, minWidth:200 }}>
                   <label style={{ display:'flex', alignItems:'center', gap:8, marginBottom:6 }}>
                     <input type='checkbox' checked={includeTrim} onChange={e=>setIncludeTrim(e.target.checked)} />
                     <input className='no-print' type='number' value={trimPct} onChange={e=>setTrimPct(Number(e.target.value)||0)} style={{ width:52, padding:'3px 5px', borderRadius:4, fontSize:13 }} />
-                    <span style={{ color:'#9fb0c6' }}>% Trim</span>
+                    <span style={{ color:'#4A5A70' }}>% Trim</span>
                   </label>
                   <div><strong style={{ color:GOLD }}>{formatCurrency(phases.trim)}</strong></div>
                 </div>
               </>
             ) : (
               <>
-                <div style={{ padding:8, background:'#022026', borderRadius:6, flex:1 }}>
-                  <div style={{ marginBottom:6, color:'#9fb0c6' }}>Start %</div>
+                <div style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1 }}>
+                  <div style={{ marginBottom:6, color:'#4A5A70' }}>Start %</div>
                   <input className='no-print' type='number' value={serviceStartPercent} onChange={e=>setServiceStartPercent(Number(e.target.value)||0)} style={{ width:80, padding:6, marginBottom:8, borderRadius:4 }} />
                   <div><strong style={{ color:GOLD }}>{formatCurrency(phases.start)}</strong></div>
                 </div>
-                <div style={{ padding:8, background:'#022026', borderRadius:6, flex:1 }}>
-                  <div style={{ marginBottom:6, color:'#9fb0c6' }}>Completion %</div>
+                <div style={{ padding:8, background:'#F3F6FB', borderRadius:6, flex:1 }}>
+                  <div style={{ marginBottom:6, color:'#4A5A70' }}>Completion %</div>
                   <input className='no-print' type='number' value={serviceCompletionPercent} onChange={e=>setServiceCompletionPercent(Number(e.target.value)||0)} style={{ width:80, padding:6, marginBottom:8, borderRadius:4 }} />
                   <div><strong style={{ color:GOLD }}>{formatCurrency(phases.completion)}</strong></div>
                 </div>
@@ -2446,16 +2526,16 @@ export default function AppNew(){
             <h4 style={{ color:GOLD, margin:0 }}>Independent Services</h4>
             <div className='no-print' style={{ display:'flex', gap:8 }}>
               <button onClick={() => { setShowBlueprintModal(true); setBlueprintStep('upload'); setBlueprintError('') }}
-                style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'6px 14px', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:600 }}>
+                style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'6px 14px', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:600 }}>
                 📐 Analyze Blueprint
               </button>
               <button onClick={() => { setShowSitePlanModal(true); setSitePlanStep('upload'); setSitePlanError('') }}
-                style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'6px 14px', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:600 }}>
+                style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'6px 14px', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:600 }}>
                 🗺️ Analyze Site Plan
               </button>
             </div>
           </div>
-          <div style={{ background:'#041827', padding:8, borderRadius:6, marginTop:8 }}>
+          <div style={{ background:'#F3F6FB', padding:8, borderRadius:6, marginTop:8 }}>
             {SERVICE_GROUPS.map(group => {
               const entries = group.ids
                 .map(id => { const i = services.findIndex(s => s.id === id); return i >= 0 ? { s: services[i], i } : null })
@@ -2466,22 +2546,22 @@ export default function AppNew(){
                     <span style={{ color:GOLD, fontSize:10, fontWeight:700, textTransform:'uppercase', letterSpacing:'1px' }}>{group.label}</span>
                     {group.label === 'Water Fixtures' && (
                       <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-                        <span style={{ color:'#7f98b0', fontSize:10, whiteSpace:'nowrap' }}>Price / Fixture</span>
+                        <span style={{ color:'#5B6B82', fontSize:10, whiteSpace:'nowrap' }}>Price / Fixture</span>
                         <MoneyInput
                           value={waterFixtureUnitPrice}
                           onChange={setAllWaterFixtureUnit}
                           placeholder='$0'
-                          style={{ width:88, padding:'2px 6px', background:'#0a1e32', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, fontSize:12, fontWeight:700, textAlign:'right' }} />
+                          style={{ width:88, padding:'2px 6px', background:'#FFFFFF', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, fontSize:12, fontWeight:700, textAlign:'right' }} />
                       </div>
                     )}
                     {group.label === 'Gas Fixtures' && (
                       <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-                        <span style={{ color:'#7f98b0', fontSize:10, whiteSpace:'nowrap' }}>Price / Gas Fixture</span>
+                        <span style={{ color:'#5B6B82', fontSize:10, whiteSpace:'nowrap' }}>Price / Gas Fixture</span>
                         <MoneyInput
                           value={gasFixtureUnitPrice}
                           onChange={setAllGasFixtureUnit}
                           placeholder='$0'
-                          style={{ width:88, padding:'2px 6px', background:'#0a1e32', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, fontSize:12, fontWeight:700, textAlign:'right' }} />
+                          style={{ width:88, padding:'2px 6px', background:'#FFFFFF', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, fontSize:12, fontWeight:700, textAlign:'right' }} />
                       </div>
                     )}
                   </div>
@@ -2493,19 +2573,19 @@ export default function AppNew(){
                         ? whMode === 'ind_2pay' ? (s.startUnit||0)+(s.finishUnit||0) : (s.qty||0)*(s.unit||0)
                         : 0
                       return (
-                        <div key={s.id} className='no-print' style={{ padding:'6px 0', borderBottom:'1px solid rgba(255,255,255,0.02)' }}>
+                        <div key={s.id} className='no-print' style={{ padding:'6px 0', borderBottom:'1px solid #EDF1F7' }}>
                           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
                             <input type='checkbox' checked={s.enabled} onChange={e=>toggleService(i, e.target.checked)} />
                             <div style={{ flex:1, display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
                               <span>{s.name}</span>
                               <div className='no-print' style={{ display:'flex', gap:2 }}>
                                 {isNewConstruction && (
-                                  <button type='button' onClick={()=>updateService(i,'billingMode','pct')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:whMode==='pct' ? GOLD : '#1a3450', color:whMode==='pct' ? NAVY : '#9fb0c6', cursor:'pointer' }}>% Based</button>
+                                  <button type='button' onClick={()=>updateService(i,'billingMode','pct')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:whMode==='pct' ? GOLD : '#EEF2F8', color:whMode==='pct' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>% Based</button>
                                 )}
-                                <button type='button' onClick={()=>updateService(i,'billingMode','ind')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:whMode==='ind' ? GOLD : '#1a3450', color:whMode==='ind' ? NAVY : '#9fb0c6', cursor:'pointer' }}>Fixed</button>
-                                <button type='button' onClick={()=>updateService(i,'billingMode','ind_2pay')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:whMode==='ind_2pay' ? GOLD : '#1a3450', color:whMode==='ind_2pay' ? NAVY : '#9fb0c6', cursor:'pointer' }}>2-Payment</button>
+                                <button type='button' onClick={()=>updateService(i,'billingMode','ind')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:whMode==='ind' ? GOLD : '#EEF2F8', color:whMode==='ind' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>Fixed</button>
+                                <button type='button' onClick={()=>updateService(i,'billingMode','ind_2pay')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:whMode==='ind_2pay' ? GOLD : '#EEF2F8', color:whMode==='ind_2pay' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>2-Payment</button>
                               </div>
-                              {isNewConstruction && whMode === 'pct' && <span style={{ color:'#7f98b0', fontSize:11 }}>(in base)</span>}
+                              {isNewConstruction && whMode === 'pct' && <span style={{ color:'#5B6B82', fontSize:11 }}>(in base)</span>}
                             </div>
                             <div style={{ color:GOLD, minWidth:110, textAlign:'right' }}>{formatCurrency(whTotal)}</div>
                           </div>
@@ -2520,7 +2600,7 @@ export default function AppNew(){
                               ) : (
                                 [['Start','startUnit'],['Completion','finishUnit']].map(([label,key])=>(
                                   <div key={label} style={{ display:'flex', gap:8, alignItems:'center' }}>
-                                    <span style={{ color:'#9fb0c6', fontSize:12, width:80, flexShrink:0 }}>{label}</span>
+                                    <span style={{ color:'#4A5A70', fontSize:12, width:80, flexShrink:0 }}>{label}</span>
                                     <MoneyInput value={s[key]||0} onChange={v=>updateService(i,key,v)} style={{ width:140 }} placeholder='$0' />
                                     <div style={{ color:GOLD, minWidth:90, textAlign:'right' }}>{formatCurrency(s[key]||0)}</div>
                                   </div>
@@ -2544,19 +2624,19 @@ export default function AppNew(){
                         : 0
                       const printVisible = s.enabled && (sMode === 'ind_2pay' ? (s.startUnit||0)+(s.finishUnit||0) > 0 : (s.qty||0) > 0)
                       return (
-                        <div key={s.id} className={!printVisible ? 'no-print' : undefined} style={{ padding:'6px 0', borderBottom:'1px solid rgba(255,255,255,0.02)' }}>
+                        <div key={s.id} className={!printVisible ? 'no-print' : undefined} style={{ padding:'6px 0', borderBottom:'1px solid #EDF1F7' }}>
                           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
                             <input className='no-print' type='checkbox' checked={s.enabled} onChange={e=>toggleService(i, e.target.checked)} />
                             <div style={{ flex:1, display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
                               <span>{s.name}</span>
                               {isNewConstruction && (
                                 <div className='no-print' style={{ display:'flex', gap:2 }}>
-                                  <button type='button' onClick={()=>updateService(i,'billingMode','pct')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:sMode==='pct' ? GOLD : '#1a3450', color:sMode==='pct' ? NAVY : '#9fb0c6', cursor:'pointer' }}>% Based</button>
-                                  <button type='button' onClick={()=>updateService(i,'billingMode','ind')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:sMode==='ind' ? GOLD : '#1a3450', color:sMode==='ind' ? NAVY : '#9fb0c6', cursor:'pointer' }}>Fixed</button>
-                                  <button type='button' onClick={()=>updateService(i,'billingMode','ind_2pay')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:sMode==='ind_2pay' ? GOLD : '#1a3450', color:sMode==='ind_2pay' ? NAVY : '#9fb0c6', cursor:'pointer' }}>2-Payment</button>
+                                  <button type='button' onClick={()=>updateService(i,'billingMode','pct')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:sMode==='pct' ? GOLD : '#EEF2F8', color:sMode==='pct' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>% Based</button>
+                                  <button type='button' onClick={()=>updateService(i,'billingMode','ind')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:sMode==='ind' ? GOLD : '#EEF2F8', color:sMode==='ind' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>Fixed</button>
+                                  <button type='button' onClick={()=>updateService(i,'billingMode','ind_2pay')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:sMode==='ind_2pay' ? GOLD : '#EEF2F8', color:sMode==='ind_2pay' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>2-Payment</button>
                                 </div>
                               )}
-                              {isNewConstruction && sMode === 'pct' && <span style={{ color:'#7f98b0', fontSize:11 }}>(in base)</span>}
+                              {isNewConstruction && sMode === 'pct' && <span style={{ color:'#5B6B82', fontSize:11 }}>(in base)</span>}
                             </div>
                             <div style={{ color:GOLD, minWidth:110, textAlign:'right' }}>{formatCurrency(sTotal)}</div>
                           </div>
@@ -2571,7 +2651,7 @@ export default function AppNew(){
                               ) : (
                                 [['Start','startUnit'],['Completion','finishUnit']].map(([label,key])=>(
                                   <div key={label} style={{ display:'flex', gap:8, alignItems:'center' }}>
-                                    <span style={{ color:'#9fb0c6', fontSize:12, width:80, flexShrink:0 }}>{label}</span>
+                                    <span style={{ color:'#4A5A70', fontSize:12, width:80, flexShrink:0 }}>{label}</span>
                                     <MoneyInput value={s[key]||0} onChange={v=>updateService(i,key,v)} style={{ width:140 }} placeholder='$0' />
                                     <div style={{ color:GOLD, minWidth:90, textAlign:'right' }}>{formatCurrency(s[key]||0)}</div>
                                   </div>
@@ -2588,40 +2668,40 @@ export default function AppNew(){
                     const isStorm = s.id === 'storm'
                     const tapPlaceholder = s.id === 'water_tap' ? 'Distance (e.g. 150 ft from meter)' : 'Depth (e.g. 8 ft deep)'
                     return (
-                      <div key={s.id} className={!s.enabled || !(s.qty||0) ? 'no-print' : undefined} style={{ display:'flex', gap:8, alignItems:'center', padding:'6px 0', borderBottom:'1px solid rgba(255,255,255,0.02)', flexWrap: isTap ? 'wrap' : undefined }}>
+                      <div key={s.id} className={!s.enabled || !(s.qty||0) ? 'no-print' : undefined} style={{ display:'flex', gap:8, alignItems:'center', padding:'6px 0', borderBottom:'1px solid #EDF1F7', flexWrap: isTap ? 'wrap' : undefined }}>
                         <input className='no-print' type='checkbox' checked={s.enabled} onChange={e=>toggleService(i, e.target.checked)} />
                         <div style={{ flex:1, minWidth: isTap ? 160 : undefined }}>
                           <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
                             <span>{s.name}</span>
                             {isStorm ? (
                               <div className='no-print' style={{ display:'flex', gap:2 }}>
-                                <button type='button' onClick={()=>updateService(i,'lfMode',false)} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:!s.lfMode ? GOLD : '#1a3450', color:!s.lfMode ? NAVY : '#9fb0c6', cursor:'pointer' }}>Fixed</button>
-                                <button type='button' onClick={()=>updateService(i,'lfMode',true)}  style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:s.lfMode  ? GOLD : '#1a3450', color:s.lfMode  ? NAVY : '#9fb0c6', cursor:'pointer' }}>Linear Ft</button>
+                                <button type='button' onClick={()=>updateService(i,'lfMode',false)} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:!s.lfMode ? GOLD : '#EEF2F8', color:!s.lfMode ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>Fixed</button>
+                                <button type='button' onClick={()=>updateService(i,'lfMode',true)}  style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:s.lfMode  ? GOLD : '#EEF2F8', color:s.lfMode  ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>Linear Ft</button>
                               </div>
                             ) : null}
                             {isNewConstruction && BASE_SERVICE_IDS.includes(s.id) ? (
                               <div className='no-print' style={{ display:'flex', gap:2 }}>
-                                <button type='button' onClick={()=>updateService(i,'billingMode','pct')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:s.billingMode==='pct' ? GOLD : '#1a3450', color:s.billingMode==='pct' ? NAVY : '#9fb0c6', cursor:'pointer' }}>% Based</button>
-                                <button type='button' onClick={()=>updateService(i,'billingMode','ind')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:s.billingMode==='ind' ? GOLD : '#1a3450', color:s.billingMode==='ind' ? NAVY : '#9fb0c6', cursor:'pointer' }}>Independent</button>
+                                <button type='button' onClick={()=>updateService(i,'billingMode','pct')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:s.billingMode==='pct' ? GOLD : '#EEF2F8', color:s.billingMode==='pct' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>% Based</button>
+                                <button type='button' onClick={()=>updateService(i,'billingMode','ind')} style={{ padding:'2px 8px', fontSize:11, borderRadius:4, border:'none', background:s.billingMode==='ind' ? GOLD : '#EEF2F8', color:s.billingMode==='ind' ? '#FFFFFF' : '#4A5A70', cursor:'pointer' }}>Independent</button>
                               </div>
                             ) : null}
                             {isNewConstruction && BASE_SERVICE_IDS.includes(s.id) && s.billingMode === 'pct' ? (
-                              <span style={{ color:'#7f98b0', fontSize:11 }}>(in base)</span>
+                              <span style={{ color:'#5B6B82', fontSize:11 }}>(in base)</span>
                             ) : null}
                           </div>
                           {isTap && s.enabled ? (
                             <input className='no-print' type='text' value={s.desc||''} onChange={e=>updateService(i,'desc',e.target.value)}
                               placeholder={tapPlaceholder}
-                              style={{ marginTop:4, fontSize:12, padding:'3px 8px', borderRadius:4, background:'#0a1e32', color:'#fff', border:'1px solid #223', width:'100%', boxSizing:'border-box' }} />
+                              style={{ marginTop:4, fontSize:12, padding:'3px 8px', borderRadius:4, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', width:'100%', boxSizing:'border-box' }} />
                           ) : null}
                         </div>
                         <div className='no-print' style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:2 }}>
                           <input type='number' value={s.qty} disabled={!s.enabled} onChange={e=>updateService(i,'qty',Number(e.target.value)||0)} style={{ width:80 }} />
-                          {isStorm && s.lfMode ? <span style={{ fontSize:10, color:'#7f98b0' }}>feet</span> : null}
+                          {isStorm && s.lfMode ? <span style={{ fontSize:10, color:'#5B6B82' }}>feet</span> : null}
                         </div>
                         <div className='no-print' style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:2 }}>
                           <MoneyInput value={s.unit} disabled={!s.enabled} onChange={v=>updateService(i,'unit',v)} style={{ width:110 }} />
-                          {isStorm && s.lfMode ? <span style={{ fontSize:10, color:'#7f98b0' }}>per linear ft</span> : null}
+                          {isStorm && s.lfMode ? <span style={{ fontSize:10, color:'#5B6B82' }}>per linear ft</span> : null}
                         </div>
                         <div style={{ color:GOLD, minWidth:110, textAlign:'right' }}>{formatCurrency(s.enabled ? (s.qty||0)*s.unit : 0)}</div>
                       </div>
@@ -2637,12 +2717,12 @@ export default function AppNew(){
         <section className={!addons.length ? 'no-print' : undefined} style={{ marginTop:14 }}>
           <h4 style={{ color:GOLD }}>Add-ons</h4>
           <AddOnRow onAdd={(desc,qty,unit)=>addAddon(desc,qty,unit)} />
-          <div style={{ background:'#041827', padding:8, borderRadius:6, marginTop:8 }}>
-            {addons.length===0 ? <div className='no-print' style={{ color:'#7f98b0' }}>No add-ons</div> : addons.map((a,i)=> (
-              <div key={i} style={{ display:'flex', justifyContent:'space-between', padding:'6px 0', borderBottom:'1px solid rgba(255,255,255,0.02)' }}>
+          <div style={{ background:'#F3F6FB', padding:8, borderRadius:6, marginTop:8 }}>
+            {addons.length===0 ? <div className='no-print' style={{ color:'#5B6B82' }}>No add-ons</div> : addons.map((a,i)=> (
+              <div key={i} style={{ display:'flex', justifyContent:'space-between', padding:'6px 0', borderBottom:'1px solid #EDF1F7' }}>
                 <div>{a.desc} x{a.qty}</div>
                 <div style={{ color:GOLD }}>{formatCurrency(a.qty*a.unit)}</div>
-                <div><button className='no-print' onClick={()=>removeAddon(i)} style={{ background:'transparent', border:'1px solid #233', color:'#fff', padding:4, borderRadius:4 }}>Remove</button></div>
+                <div><button className='no-print' onClick={()=>removeAddon(i)} style={{ background:'transparent', border:'1px solid #233', color:'#0F1B2D', padding:4, borderRadius:4 }}>Remove</button></div>
               </div> 
             ))}
             <div className={addonsTotal===0 ? 'no-print' : undefined} style={{ textAlign:'right', marginTop:8, color:GOLD }}>Add-ons total: {formatCurrency(addonsTotal)}</div>
@@ -2652,28 +2732,28 @@ export default function AppNew(){
         <section className='form-grid-sidebar' style={{ marginTop:14, display:'grid', gridTemplateColumns:'1fr 320px', gap:12, alignItems:'start' }}>
           <div>
             <div className='no-print' style={{ display:'flex', gap:8, alignItems:'center' }}>
-              <label style={{ color:'#9fb0c6' }}><input type='radio' checked={docType==='quote'} onChange={()=>setDocType('quote')} /> Quote</label>
-              <label style={{ color:'#9fb0c6', marginLeft:8 }}><input type='radio' checked={docType==='invoice'} onChange={()=>setDocType('invoice')} /> Invoice</label>
-              <button className='no-print' onClick={convertToInvoice} style={{ marginLeft:8, background:GOLD, color:NAVY, padding:8, borderRadius:6 }}>Convert to Invoice</button>
+              <label style={{ color:'#4A5A70' }}><input type='radio' checked={docType==='quote'} onChange={()=>setDocType('quote')} /> Quote</label>
+              <label style={{ color:'#4A5A70', marginLeft:8 }}><input type='radio' checked={docType==='invoice'} onChange={()=>setDocType('invoice')} /> Invoice</label>
+              <button className='no-print' onClick={convertToInvoice} style={{ marginLeft:8, background:GOLD, color:'#FFFFFF', padding:8, borderRadius:6 }}>Convert to Invoice</button>
             </div>
 
             <div className={!notes ? 'no-print' : undefined} style={{ marginTop:12 }}>
-              <div style={{ color:'#9fb0c6', marginBottom:6 }}>Notes</div>
+              <div style={{ color:'#4A5A70', marginBottom:6 }}>Notes</div>
               <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder='Add project notes or scope details' style={{ width:'100%', minHeight:80, padding:8, borderRadius:6 }} />
             </div>
           </div>
 
-          <div style={{ background:'#041827', padding:12, borderRadius:8 }}>
-            <div className={base === 0 && fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#9fb0c6' }}>Base</div><div style={{ color:GOLD }}>{formatCurrency(base)}</div></div>
-            <div className={fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#9fb0c6' }}>{getUnitLabel(fixtureType)}</div><div style={{ color:'#9fb0c6' }}>{houses}</div></div>
-            <div className={fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#9fb0c6' }}>Fixtures / {getUnitLabel(fixtureType).replace(/s$/, '')}</div><div style={{ color:'#9fb0c6' }}>{fixturesPerHouse}</div></div>
-            <div className={servicesTotal===0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#9fb0c6' }}>Services</div><div style={{ color:GOLD }}>{formatCurrency(servicesTotal)}</div></div>
-            <div className={addonsTotal===0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#9fb0c6' }}>Add-ons</div><div style={{ color:GOLD }}>{formatCurrency(addonsTotal)}</div></div>
-            <hr style={{ borderColor:'rgba(255,255,255,0.04)', margin:'8px 0' }} />
+          <div style={{ background:'#F3F6FB', padding:12, borderRadius:8 }}>
+            <div className={base === 0 && fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Base</div><div style={{ color:GOLD }}>{formatCurrency(base)}</div></div>
+            <div className={fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>{getUnitLabel(fixtureType)}</div><div style={{ color:'#4A5A70' }}>{houses}</div></div>
+            <div className={fixturesPerHouse === 0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Fixtures / {getUnitLabel(fixtureType).replace(/s$/, '')}</div><div style={{ color:'#4A5A70' }}>{fixturesPerHouse}</div></div>
+            <div className={servicesTotal===0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Services</div><div style={{ color:GOLD }}>{formatCurrency(servicesTotal)}</div></div>
+            <div className={addonsTotal===0 ? 'no-print' : undefined} style={{ display:'flex', justifyContent:'space-between' }}><div style={{ color:'#4A5A70' }}>Add-ons</div><div style={{ color:GOLD }}>{formatCurrency(addonsTotal)}</div></div>
+            <hr style={{ borderColor:'#F3F6FB', margin:'8px 0' }} />
             <div style={{ display:'flex', justifyContent:'space-between', fontWeight:700 }}><div>Total</div><div style={{ color:GOLD }}>{formatCurrency(displayTotal)}</div></div>
 
             <div className={(!showFixturesPrint || (projectType === 'New Construction' && !showNewConstructionSchedule)) ? 'no-print' : undefined} style={{ marginTop:10 }}>
-              <div style={{ color:'#9fb0c6', marginBottom:6 }}>Payment Schedule</div>
+              <div style={{ color:'#4A5A70', marginBottom:6 }}>Payment Schedule</div>
               {projectType === 'New Construction' ? (
                 <>
                   {includeUnderground ? <div style={{ display:'flex', justifyContent:'space-between' }}><div>{undergroundPct}% (Underground)</div><div style={{ color:GOLD }}>{formatCurrency(phases.underground)}</div></div> : null}
@@ -2689,7 +2769,7 @@ export default function AppNew(){
             </div>
 
             <div className='no-print' style={{ marginTop:10, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <div style={{ color:'#9fb0c6' }}>Status: <strong style={{ color:GOLD }}>{status}</strong></div>
+              <div style={{ color:'#4A5A70' }}>Status: <strong style={{ color:GOLD }}>{status}</strong></div>
             </div>
           </div>
         </section>
@@ -2697,52 +2777,52 @@ export default function AppNew(){
 
         <section className='no-print' style={{ marginTop:14 }}>
           <h4 style={{ color:GOLD }}>Document History</h4>
-          <div style={{ background:'#041827', padding:8, borderRadius:6 }}>
-            {history.length===0 ? <div style={{ color:'#7f98b0' }}>No history</div> : history.map((h,i)=> (
-              <div key={i} style={{ display:'flex', justifyContent:'space-between', padding:'6px 0', borderBottom:'1px solid rgba(255,255,255,0.02)' }}>
-                <div style={{ color:'#9fb0c6' }}>{h.entry}</div>
-                <div style={{ color:'#7f98b0' }}>{new Date(h.ts).toLocaleString()}</div>
+          <div style={{ background:'#F3F6FB', padding:8, borderRadius:6 }}>
+            {history.length===0 ? <div style={{ color:'#5B6B82' }}>No history</div> : history.map((h,i)=> (
+              <div key={i} style={{ display:'flex', justifyContent:'space-between', padding:'6px 0', borderBottom:'1px solid #EDF1F7' }}>
+                <div style={{ color:'#4A5A70' }}>{h.entry}</div>
+                <div style={{ color:'#5B6B82' }}>{new Date(h.ts).toLocaleString()}</div>
               </div>
             ))}
             <div className='no-print' style={{ marginTop:8, display:'flex', gap:8 }}>
-              <button onClick={()=>setDocStatus('sent')} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>Mark Sent</button>
-              <button onClick={()=>setDocStatus('approved')} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>Mark Approved</button>
-              <button onClick={markDocumentPaid} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>Mark Paid</button>
+              <button onClick={()=>setDocStatus('sent')} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>Mark Sent</button>
+              <button onClick={()=>setDocStatus('approved')} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>Mark Approved</button>
+              <button onClick={markDocumentPaid} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>Mark Paid</button>
             </div> 
           </div>
         </section>
 
         <section className='no-print' style={{ marginTop:14 }}>
           <h4 style={{ color:GOLD }}>Saved Documents</h4>
-          <div style={{ background:'#041827', borderRadius:6, overflowX:'auto' }}>
+          <div style={{ background:'#F3F6FB', borderRadius:6, overflowX:'auto' }}>
             <table style={{ width:'100%', borderCollapse:'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>ID</th>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>Document</th>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>Client</th>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>Contractor</th>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>Type</th>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>Total</th>
-                  <th style={{ textAlign:'left', padding:'10px', color:'#c9a84c' }}>Created</th>
-                  <th style={{ padding:'10px', color:'#c9a84c' }}>Action</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>ID</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>Document</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>Client</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>Contractor</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>Type</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>Total</th>
+                  <th style={{ textAlign:'left', padding:'10px', color:'#1D5FD6' }}>Created</th>
+                  <th style={{ padding:'10px', color:'#1D5FD6' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {savedDocs.length === 0 ? (
-                  <tr><td colSpan={8} style={{ padding:'12px', color:'#7f98b0' }}>No saved documents found</td></tr>
+                  <tr><td colSpan={8} style={{ padding:'12px', color:'#5B6B82' }}>No saved documents found</td></tr>
                 ) : savedDocs.map(doc => (
-                  <tr key={doc.id} style={{ borderTop:'1px solid rgba(255,255,255,0.08)' }}>
-                    <td style={{ padding:'10px', color:'#fff' }}>{doc.id}</td>
-                    <td style={{ padding:'10px', color:'#fff' }}>{doc.doc_number || ''}</td>
-                    <td style={{ padding:'10px', color:'#fff' }}>{doc.client || '—'}</td>
-                    <td style={{ padding:'10px', color:'#fff' }}>{doc.contractor || '—'}</td>
-                    <td style={{ padding:'10px', color:'#fff' }}>{doc.doc_type || 'quote'}</td>
+                  <tr key={doc.id} style={{ borderTop:'1px solid #EDF1F7' }}>
+                    <td style={{ padding:'10px', color:'#0F1B2D' }}>{doc.id}</td>
+                    <td style={{ padding:'10px', color:'#0F1B2D' }}>{doc.doc_number || ''}</td>
+                    <td style={{ padding:'10px', color:'#0F1B2D' }}>{doc.client || '—'}</td>
+                    <td style={{ padding:'10px', color:'#0F1B2D' }}>{doc.contractor || '—'}</td>
+                    <td style={{ padding:'10px', color:'#0F1B2D' }}>{doc.doc_type || 'quote'}</td>
                     <td style={{ padding:'10px', color:GOLD, textAlign:'right' }}>{doc.total != null ? formatCurrency(doc.total) : '-'}</td>
-                    <td style={{ padding:'10px', color:'#7f98b0' }}>{doc.created_at ? new Date(doc.created_at).toLocaleString() : '—'}</td>
+                    <td style={{ padding:'10px', color:'#5B6B82' }}>{doc.created_at ? new Date(doc.created_at).toLocaleString() : '—'}</td>
                     <td style={{ padding:'10px', display:'flex', gap:8 }}>
-                      <button type='button' onClick={() => openDocument(doc)} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'6px 10px', borderRadius:6 }}>Open</button>
-                      {isAdmin && <button type='button' onClick={() => deleteDocument(doc.id)} style={{ background:'#7a0a0a', color:'#fff', border:`1px solid ${GOLD}`, padding:'6px 10px', borderRadius:6 }}>Delete</button>}
+                      <button type='button' onClick={() => openDocument(doc)} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'6px 10px', borderRadius:6 }}>Open</button>
+                      {isAdmin && <button type='button' onClick={() => deleteDocument(doc.id)} style={{ background:'#B42318', color:'#FFFFFF', border:'1px solid #D5DEEA', padding:'6px 10px', borderRadius:6 }}>Delete</button>}
                     </td>
                   </tr>
                 ))}
@@ -2755,26 +2835,26 @@ export default function AppNew(){
           <section className='no-print' style={{ marginTop:14 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
               <h4 style={{ color:GOLD, margin:0 }}>Mileage Log</h4>
-              <button type='button' onClick={() => setShowTripLog(s => !s)} style={{ background:'#0f2740', color:GOLD, border:`1px solid ${GOLD}`, padding:'4px 12px', borderRadius:6 }}>
+              <button type='button' onClick={() => setShowTripLog(s => !s)} style={{ background:'#FFFFFF', color:GOLD, border:'1px solid #D5DEEA', padding:'4px 12px', borderRadius:6 }}>
                 {showTripLog ? 'Hide' : 'Log Trip'}
               </button>
             </div>
             {showTripLog && (
-              <div style={{ background:'#041827', borderRadius:8, padding:14 }}>
+              <div style={{ background:'#F3F6FB', borderRadius:8, padding:14 }}>
                 <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 90px', gap:8, marginBottom:8 }}>
-                  <input value={tripOrigin} onChange={e=>setTripOrigin(e.target.value)} placeholder='Origin' style={{ padding:8, borderRadius:6, background:'#071827', color:'#fff', border:'1px solid #334' }} />
-                  <input value={tripDest} onChange={e=>setTripDest(e.target.value)} placeholder='Destination' style={{ padding:8, borderRadius:6, background:'#071827', color:'#fff', border:'1px solid #334' }} />
-                  <input value={tripMiles} onChange={e=>setTripMiles(e.target.value)} type='number' min='0' step='0.1' placeholder='Miles' style={{ padding:8, borderRadius:6, background:'#071827', color:'#fff', border:'1px solid #334', width:'100%' }} />
+                  <input value={tripOrigin} onChange={e=>setTripOrigin(e.target.value)} placeholder='Origin' style={{ padding:8, borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA' }} />
+                  <input value={tripDest} onChange={e=>setTripDest(e.target.value)} placeholder='Destination' style={{ padding:8, borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA' }} />
+                  <input value={tripMiles} onChange={e=>setTripMiles(e.target.value)} type='number' min='0' step='0.1' placeholder='Miles' style={{ padding:8, borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', width:'100%' }} />
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-                  <div style={{ color:'#7f98b0', fontSize:12 }}>Purpose: <span style={{ color:'#fff' }}>{client || '(client name)'}</span></div>
-                  <button type='button' onClick={logTrip} disabled={tripSaving} style={{ background:GOLD, color:NAVY, padding:'6px 18px', borderRadius:6, fontWeight:700 }}>
+                  <div style={{ color:'#5B6B82', fontSize:12 }}>Purpose: <span style={{ color:'#0F1B2D' }}>{client || '(client name)'}</span></div>
+                  <button type='button' onClick={logTrip} disabled={tripSaving} style={{ background:GOLD, color:'#FFFFFF', padding:'6px 18px', borderRadius:6, fontWeight:700 }}>
                     {tripSaving ? 'Saving…' : 'Add Trip'}
                   </button>
                 </div>
                 {tripMsg && <div style={{ color:GOLD, fontSize:12, marginTop:6 }}>{tripMsg}</div>}
                 {tripsLoading ? (
-                  <div style={{ color:'#7f98b0', marginTop:10 }}>Loading…</div>
+                  <div style={{ color:'#5B6B82', marginTop:10 }}>Loading…</div>
                 ) : trips.length > 0 && (
                   <table style={{ width:'100%', borderCollapse:'collapse', marginTop:14 }}>
                     <thead>
@@ -2789,21 +2869,21 @@ export default function AppNew(){
                     </thead>
                     <tbody>
                       {trips.map(t => (
-                        <tr key={t.id} style={{ borderTop:'1px solid rgba(255,255,255,0.05)' }}>
-                          <td style={{ padding:'6px 8px', color:'#9fb0c6', fontSize:12 }}>{t.trip_date}</td>
-                          <td style={{ padding:'6px 8px', color:'#fff', fontSize:12 }}>{t.origin}</td>
-                          <td style={{ padding:'6px 8px', color:'#fff', fontSize:12 }}>{t.destination}</td>
+                        <tr key={t.id} style={{ borderTop:'1px solid #EDF1F7' }}>
+                          <td style={{ padding:'6px 8px', color:'#4A5A70', fontSize:12 }}>{t.trip_date}</td>
+                          <td style={{ padding:'6px 8px', color:'#0F1B2D', fontSize:12 }}>{t.origin}</td>
+                          <td style={{ padding:'6px 8px', color:'#0F1B2D', fontSize:12 }}>{t.destination}</td>
                           <td style={{ padding:'6px 8px', color:GOLD, textAlign:'right', fontSize:12 }}>{Number(t.miles||0).toFixed(1)}</td>
-                          <td style={{ padding:'6px 8px', color:'#9fb0c6', fontSize:12 }}>{t.purpose}</td>
+                          <td style={{ padding:'6px 8px', color:'#4A5A70', fontSize:12 }}>{t.purpose}</td>
                           <td style={{ padding:'6px 8px' }}>
-                            <button type='button' onClick={() => deleteTrip(t.id)} style={{ background:'#7a0a0a', color:'#fff', border:'none', padding:'2px 8px', borderRadius:4, fontSize:11, cursor:'pointer' }}>✕</button>
+                            <button type='button' onClick={() => deleteTrip(t.id)} style={{ background:'#B42318', color:'#FFFFFF', border:'none', padding:'2px 8px', borderRadius:4, fontSize:11, cursor:'pointer' }}>✕</button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr style={{ borderTop:`2px solid ${GOLD}44` }}>
-                        <td colSpan={3} style={{ padding:'6px 8px', color:'#9fb0c6', fontSize:12, fontWeight:700 }}>Total</td>
+                        <td colSpan={3} style={{ padding:'6px 8px', color:'#4A5A70', fontSize:12, fontWeight:700 }}>Total</td>
                         <td style={{ padding:'6px 8px', color:GOLD, textAlign:'right', fontSize:12, fontWeight:700 }}>
                           {trips.reduce((s,t)=>s+(Number(t.miles)||0),0).toFixed(1)}
                         </td>
@@ -2819,17 +2899,17 @@ export default function AppNew(){
 
         {/* Dashboard / Schedule / Clients / Help now open as full-page views via activeView state */}
 
-        <footer className='no-print' style={{ marginTop:16, borderTop:`1px solid ${GOLD}`, paddingTop:12, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-          <div style={{ color:'#9fb0c6' }}>Payment due upon receipt</div>
+        <footer className='no-print' style={{ marginTop:16, borderTop:'1px solid #D5DEEA', paddingTop:12, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+          <div style={{ color:'#4A5A70' }}>Payment due upon receipt</div>
           <div style={{ display:'flex', gap:8 }}>
-            <button onClick={newNumber} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:8, borderRadius:6 }}>New Number</button>
-            <button onClick={printDoc} style={{ background:GOLD, color:NAVY, padding:8, borderRadius:6 }}>Print / PDF</button>
+            <button onClick={newNumber} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:8, borderRadius:6 }}>+ New Quote</button>
+            <button onClick={printDoc} style={{ background:GOLD, color:'#FFFFFF', padding:8, borderRadius:6 }}>Print / PDF</button>
           </div>
         </footer>
-        <div className='no-print' style={{ marginTop:10, textAlign:'center', color:'#3a4f63', fontSize:11, display:'flex', justifyContent:'center', alignItems:'center', gap:14, flexWrap:'wrap' }}>
+        <div className='no-print' style={{ marginTop:10, textAlign:'center', color:'#6B7A90', fontSize:11, display:'flex', justifyContent:'center', alignItems:'center', gap:14, flexWrap:'wrap' }}>
           <span>© 2026 {profileCompany || 'MVP Solutions'}. All rights reserved.</span>
-          <a href='/terms' style={{ color:'#5a7a96', textDecoration:'none', borderBottom:'1px solid #334' }}>Terms of Service</a>
-          <a href='/privacy' style={{ color:'#5a7a96', textDecoration:'none', borderBottom:'1px solid #334' }}>Privacy Policy</a>
+          <a href='/terms' style={{ color:'#5B6B82', textDecoration:'none', borderBottom:'1px solid #D5DEEA' }}>Terms of Service</a>
+          <a href='/privacy' style={{ color:'#5B6B82', textDecoration:'none', borderBottom:'1px solid #D5DEEA' }}>Privacy Policy</a>
         </div>
         </div>
 
@@ -3023,19 +3103,19 @@ export default function AppNew(){
 
       {/* Blueprint Analysis Modal */}
       {showBlueprintModal && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(4,24,39,0.97)', zIndex:1200, display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(245,248,252,0.98)', zIndex:1200, display:'flex', flexDirection:'column', overflow:'hidden' }}>
           {/* Header */}
-          <div style={{ flexShrink:0, background:'#041827', borderBottom:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+          <div style={{ flexShrink:0, background:'#F3F6FB', borderBottom:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
             <div>
               <div style={{ color:GOLD, fontWeight:700, fontSize:17 }}>📐 Analyze Blueprint</div>
-              <div style={{ color:'#7f98b0', fontSize:12, marginTop:2 }}>
+              <div style={{ color:'#5B6B82', fontSize:12, marginTop:2 }}>
                 {blueprintStep === 'upload'   && 'Upload a PDF blueprint or image — AI detects plumbing fixtures and pre-fills your quote'}
                 {blueprintStep === 'analyzing' && 'Sending to Claude AI for analysis…'}
                 {blueprintStep === 'review'   && `${blueprintResults?.summary || 'Review detected fixtures, adjust quantities, then apply to your quote'}`}
               </div>
             </div>
             <button onClick={() => { setShowBlueprintModal(false); setBlueprintFile(null); setBlueprintStep('upload') }}
-              style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'6px 14px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+              style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'6px 14px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
           </div>
 
           {/* Body */}
@@ -3044,36 +3124,36 @@ export default function AppNew(){
             {blueprintStep === 'upload' && (
               <div style={{ maxWidth:520, margin:'0 auto' }}>
                 {blueprintError && (
-                  <div style={{ background:'#2a0a0a', border:'1px solid #c0392b', borderRadius:8, padding:'12px 16px', marginBottom:16, color:'#e74c3c', fontSize:14 }}>
+                  <div style={{ background:'#FDECEC', border:'1px solid #c0392b', borderRadius:8, padding:'12px 16px', marginBottom:16, color:'#C62828', fontSize:14 }}>
                     ⚠ {blueprintError}
                   </div>
                 )}
                 <label style={{ display:'block', cursor:'pointer' }}>
-                  <div style={{ background:'#071827', border:`2px dashed ${blueprintFile ? GOLD : '#334'}`, borderRadius:12, padding:40, textAlign:'center', transition:'border-color 0.2s' }}
+                  <div style={{ background:'#FFFFFF', border:`2px dashed ${blueprintFile ? GOLD : '#334'}`, borderRadius:12, padding:40, textAlign:'center', transition:'border-color 0.2s' }}
                     onDragOver={e=>{e.preventDefault()}}
                     onDrop={e=>{e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) setBlueprintFile(f)}}>
                     {blueprintFile ? (
                       <>
                         <div style={{ fontSize:36, marginBottom:8 }}>{blueprintFile.type === 'application/pdf' ? '📄' : '🖼️'}</div>
                         <div style={{ color:GOLD, fontWeight:700, fontSize:15, marginBottom:4 }}>{blueprintFile.name}</div>
-                        <div style={{ color:'#7f98b0', fontSize:13 }}>{(blueprintFile.size / 1024 / 1024).toFixed(1)} MB</div>
+                        <div style={{ color:'#5B6B82', fontSize:13 }}>{(blueprintFile.size / 1024 / 1024).toFixed(1)} MB</div>
                         {blueprintFile.size > 20 * 1024 * 1024 && (
-                          <div style={{ color:'#e8a020', fontSize:12, marginTop:8 }}>⚠ Large file — analysis may be slower</div>
+                          <div style={{ color:'#B85F00', fontSize:12, marginTop:8 }}>⚠ Large file — analysis may be slower</div>
                         )}
                       </>
                     ) : (
                       <>
                         <div style={{ fontSize:48, marginBottom:12 }}>📐</div>
-                        <div style={{ color:'#fff', fontWeight:600, fontSize:15, marginBottom:6 }}>Drop blueprint here or click to browse</div>
-                        <div style={{ color:'#7f98b0', fontSize:13 }}>PDF, JPG, PNG, WEBP · Max 20 MB recommended</div>
+                        <div style={{ color:'#0F1B2D', fontWeight:600, fontSize:15, marginBottom:6 }}>Drop blueprint here or click to browse</div>
+                        <div style={{ color:'#5B6B82', fontSize:13 }}>PDF, JPG, PNG, WEBP · Max 20 MB recommended</div>
                       </>
                     )}
                   </div>
                   <input type='file' accept='.pdf,image/jpeg,image/png,image/webp,image/gif' style={{ display:'none' }}
                     onChange={e=>{const f=e.target.files[0]; if(f) setBlueprintFile(f)}} />
                 </label>
-                <div style={{ marginTop:16, color:'#556a80', fontSize:12, lineHeight:1.6 }}>
-                  <strong style={{ color:'#7f98b0' }}>What Claude detects:</strong> toilets, sinks, showers/tubs, kitchen fixtures, dishwashers, water softeners, purifiers,
+                <div style={{ marginTop:16, color:'#6B7A90', fontSize:12, lineHeight:1.6 }}>
+                  <strong style={{ color:'#5B6B82' }}>What Claude detects:</strong> toilets, sinks, showers/tubs, kitchen fixtures, dishwashers, water softeners, purifiers,
                   hose bibs, pot fillers, water heaters, gas ranges/stoves, gas BBQs, furnaces, dryers, generators, and more — per room and per unit.
                 </div>
               </div>
@@ -3082,9 +3162,9 @@ export default function AppNew(){
             {/* ANALYZING STEP */}
             {blueprintStep === 'analyzing' && (
               <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:300, gap:20 }}>
-                <div style={{ width:56, height:56, border:`4px solid ${GOLD}33`, borderTop:`4px solid ${GOLD}`, borderRadius:'50%', animation:'spin 1s linear infinite' }} />
+                <div style={{ width:56, height:56, border:`4px solid ${GOLD}33`, borderTop:'4px solid #D5DEEA', borderRadius:'50%', animation:'spin 1s linear infinite' }} />
                 <div style={{ color:GOLD, fontWeight:700, fontSize:16 }}>Analyzing blueprint…</div>
-                <div style={{ color:'#7f98b0', fontSize:13 }}>Claude is reading the plans. This takes 10–30 seconds.</div>
+                <div style={{ color:'#5B6B82', fontSize:13 }}>Claude is reading the plans. This takes 10–30 seconds.</div>
               </div>
             )}
 
@@ -3093,13 +3173,13 @@ export default function AppNew(){
               return (
                 <div>
                   {blueprintResults?.units > 1 && (
-                    <div style={{ background:'#071827', border:`1px solid ${GOLD}44`, borderRadius:8, padding:'10px 16px', marginBottom:16, color:GOLD, fontSize:13 }}>
+                    <div style={{ background:'#FFFFFF', border:`1px solid ${GOLD}44`, borderRadius:8, padding:'10px 16px', marginBottom:16, color:GOLD, fontSize:13 }}>
                       📋 {blueprintResults.units} units detected · {blueprintResults.unit_type}
                     </div>
                   )}
-                  <div style={{ color:'#7f98b0', fontSize:12, marginBottom:12 }}>
-                    Review detected fixtures. Adjust quantities as needed, uncheck to skip any item, then click <strong style={{ color:'#fff' }}>Apply to Quote</strong>.
-                    Items without a matching service become <strong style={{ color:'#fff' }}>add-ons</strong>.
+                  <div style={{ color:'#5B6B82', fontSize:12, marginBottom:12 }}>
+                    Review detected fixtures. Adjust quantities as needed, uncheck to skip any item, then click <strong style={{ color:'#0F1B2D' }}>Apply to Quote</strong>.
+                    Items without a matching service become <strong style={{ color:'#0F1B2D' }}>add-ons</strong>.
                   </div>
                   <div style={{ overflowX:'auto' }}>
                     <table style={{ width:'100%', borderCollapse:'collapse', minWidth:500 }}>
@@ -3116,21 +3196,21 @@ export default function AppNew(){
                         {blueprintReviewItems.map((item, idx) => {
                           const isService = !!item.service_id
                           return (
-                            <tr key={item.key} style={{ borderBottom:'1px solid rgba(255,255,255,0.04)', opacity: item.include ? 1 : 0.4, transition:'opacity 0.15s' }}>
+                            <tr key={item.key} style={{ borderBottom:'1px solid #F3F6FB', opacity: item.include ? 1 : 0.4, transition:'opacity 0.15s' }}>
                               <td style={{ padding:'8px 6px', textAlign:'center' }}>
                                 <input type='checkbox' checked={item.include}
                                   onChange={e => setBlueprintReviewItems(prev => prev.map((r,i) => i===idx ? { ...r, include:e.target.checked } : r))}
                                   style={{ accentColor:GOLD, width:15, height:15 }} />
                               </td>
-                              <td style={{ padding:'8px 10px', color:'#e2e8f0', fontSize:13, fontWeight:600 }}>{item.service_name}</td>
+                              <td style={{ padding:'8px 10px', color:'#1F2D42', fontSize:13, fontWeight:600 }}>{item.service_name}</td>
                               <td style={{ padding:'8px 10px', textAlign:'center' }}>
                                 <input type='number' min={0} value={item.confirmed_qty}
                                   onChange={e => setBlueprintReviewItems(prev => prev.map((r,i) => i===idx ? { ...r, confirmed_qty: Number(e.target.value)||0 } : r))}
-                                  style={{ width:60, padding:'4px 6px', background:'#0a1e32', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, textAlign:'center', fontWeight:700, fontSize:14 }} />
+                                  style={{ width:60, padding:'4px 6px', background:'#FFFFFF', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, textAlign:'center', fontWeight:700, fontSize:14 }} />
                               </td>
-                              <td style={{ padding:'8px 10px', color:'#7f98b0', fontSize:12 }}>{item.notes}</td>
+                              <td style={{ padding:'8px 10px', color:'#5B6B82', fontSize:12 }}>{item.notes}</td>
                               <td style={{ padding:'8px 10px' }}>
-                                <span style={{ display:'inline-block', background: isService ? '#0d2b1a' : '#1a2840', color: isService ? '#4caf50' : '#7f98b0', border:`1px solid ${isService ? '#4caf50' : '#334'}`, borderRadius:10, padding:'2px 8px', fontSize:10, fontWeight:600 }}>
+                                <span style={{ display:'inline-block', background: isService ? '#E6F6EE' : '#EEF2F8', color: isService ? '#1B7F4B' : '#5B6B82', border:`1px solid ${isService ? '#4caf50' : '#334'}`, borderRadius:10, padding:'2px 8px', fontSize:10, fontWeight:600 }}>
                                   {isService ? '✓ Service' : '+ Add-on'}
                                 </span>
                               </td>
@@ -3140,7 +3220,7 @@ export default function AppNew(){
                       </tbody>
                     </table>
                   </div>
-                  <div style={{ marginTop:12, color:'#556a80', fontSize:12 }}>
+                  <div style={{ marginTop:12, color:'#6B7A90', fontSize:12 }}>
                     {blueprintReviewItems.filter(i=>i.include && i.service_id).length} services · {blueprintReviewItems.filter(i=>i.include && !i.service_id).length} add-ons selected
                   </div>
                 </div>
@@ -3148,7 +3228,7 @@ export default function AppNew(){
             })()}
 
             {blueprintStep === 'review' && blueprintReviewItems.length === 0 && (
-              <div style={{ textAlign:'center', padding:40, color:'#7f98b0' }}>
+              <div style={{ textAlign:'center', padding:40, color:'#5B6B82' }}>
                 <div style={{ fontSize:36, marginBottom:12 }}>🔍</div>
                 No plumbing fixtures were detected in this file. Try a clearer image or different page.
               </div>
@@ -3156,12 +3236,12 @@ export default function AppNew(){
           </div>
 
           {/* Footer */}
-          <div style={{ flexShrink:0, background:'#041827', borderTop:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+          <div style={{ flexShrink:0, background:'#F3F6FB', borderTop:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap' }}>
             {blueprintStep === 'upload' && (
               <>
-                <div style={{ color:'#556a80', fontSize:13 }}>{blueprintFile ? `${blueprintFile.name} ready` : 'No file selected'}</div>
+                <div style={{ color:'#6B7A90', fontSize:13 }}>{blueprintFile ? `${blueprintFile.name} ready` : 'No file selected'}</div>
                 <button onClick={analyzeBlueprint} disabled={!blueprintFile}
-                  style={{ background: blueprintFile ? GOLD : '#1a2840', color: blueprintFile ? NAVY : '#445', border:'none', padding:'11px 28px', borderRadius:8, cursor: blueprintFile ? 'pointer' : 'default', fontWeight:700, fontSize:15 }}>
+                  style={{ background: blueprintFile ? GOLD : '#EEF2F8', color: blueprintFile ? '#FFFFFF' : '#5B6B82', border:'none', padding:'11px 28px', borderRadius:8, cursor: blueprintFile ? 'pointer' : 'default', fontWeight:700, fontSize:15 }}>
                   Analyze with AI
                 </button>
               </>
@@ -3169,11 +3249,11 @@ export default function AppNew(){
             {blueprintStep === 'review' && (
               <>
                 <button onClick={() => { setBlueprintStep('upload'); setBlueprintFile(null); setBlueprintResults(null); setBlueprintReviewItems([]) }}
-                  style={{ background:'transparent', color:'#7f98b0', border:'1px solid #334', padding:'10px 20px', borderRadius:8, cursor:'pointer' }}>
+                  style={{ background:'transparent', color:'#5B6B82', border:'1px solid #D5DEEA', padding:'10px 20px', borderRadius:8, cursor:'pointer' }}>
                   ← Upload Different File
                 </button>
                 <button onClick={applyBlueprintToQuote} disabled={blueprintReviewItems.filter(i=>i.include && i.confirmed_qty > 0).length === 0}
-                  style={{ background:GOLD, color:NAVY, border:'none', padding:'11px 28px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15 }}>
+                  style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'11px 28px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15 }}>
                   Apply to Quote ({blueprintReviewItems.filter(i=>i.include && i.confirmed_qty > 0).length} items)
                 </button>
               </>
@@ -3184,19 +3264,19 @@ export default function AppNew(){
 
       {/* Site Plan Analysis Modal */}
       {showSitePlanModal && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(4,24,39,0.97)', zIndex:1200, display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(245,248,252,0.98)', zIndex:1200, display:'flex', flexDirection:'column', overflow:'hidden' }}>
           {/* Header */}
-          <div style={{ flexShrink:0, background:'#041827', borderBottom:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+          <div style={{ flexShrink:0, background:'#F3F6FB', borderBottom:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
             <div>
               <div style={{ color:GOLD, fontWeight:700, fontSize:17 }}>🗺️ Analyze Site Plan</div>
-              <div style={{ color:'#7f98b0', fontSize:12, marginTop:2 }}>
+              <div style={{ color:'#5B6B82', fontSize:12, marginTop:2 }}>
                 {sitePlanStep === 'upload'    && 'Upload a civil/utility site plan — AI extracts sewer, storm drain, gas lines, and infrastructure quantities'}
                 {sitePlanStep === 'analyzing' && 'Sending to Claude AI for analysis…'}
                 {sitePlanStep === 'review'    && `${sitePlanResults?.summary || 'Review detected infrastructure, adjust quantities, then apply to your quote'}`}
               </div>
             </div>
             <button onClick={() => { setShowSitePlanModal(false); setSitePlanFile(null); setSitePlanStep('upload') }}
-              style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'6px 14px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+              style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'6px 14px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
           </div>
 
           {/* Body */}
@@ -3206,36 +3286,36 @@ export default function AppNew(){
             {sitePlanStep === 'upload' && (
               <div style={{ maxWidth:520, margin:'0 auto' }}>
                 {sitePlanError && (
-                  <div style={{ background:'#2a0a0a', border:'1px solid #c0392b', borderRadius:8, padding:'12px 16px', marginBottom:16, color:'#e74c3c', fontSize:14 }}>
+                  <div style={{ background:'#FDECEC', border:'1px solid #c0392b', borderRadius:8, padding:'12px 16px', marginBottom:16, color:'#C62828', fontSize:14 }}>
                     ⚠ {sitePlanError}
                   </div>
                 )}
                 <label style={{ display:'block', cursor:'pointer' }}>
-                  <div style={{ background:'#071827', border:`2px dashed ${sitePlanFile ? GOLD : '#334'}`, borderRadius:12, padding:40, textAlign:'center', transition:'border-color 0.2s' }}
+                  <div style={{ background:'#FFFFFF', border:`2px dashed ${sitePlanFile ? GOLD : '#334'}`, borderRadius:12, padding:40, textAlign:'center', transition:'border-color 0.2s' }}
                     onDragOver={e=>{e.preventDefault()}}
                     onDrop={e=>{e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) setSitePlanFile(f)}}>
                     {sitePlanFile ? (
                       <>
                         <div style={{ fontSize:36, marginBottom:8 }}>{sitePlanFile.type === 'application/pdf' ? '📄' : '🖼️'}</div>
                         <div style={{ color:GOLD, fontWeight:700, fontSize:15, marginBottom:4 }}>{sitePlanFile.name}</div>
-                        <div style={{ color:'#7f98b0', fontSize:13 }}>{(sitePlanFile.size / 1024 / 1024).toFixed(1)} MB</div>
+                        <div style={{ color:'#5B6B82', fontSize:13 }}>{(sitePlanFile.size / 1024 / 1024).toFixed(1)} MB</div>
                         {sitePlanFile.size > 20 * 1024 * 1024 && (
-                          <div style={{ color:'#e8a020', fontSize:12, marginTop:8 }}>⚠ Large file — analysis may be slower</div>
+                          <div style={{ color:'#B85F00', fontSize:12, marginTop:8 }}>⚠ Large file — analysis may be slower</div>
                         )}
                       </>
                     ) : (
                       <>
                         <div style={{ fontSize:48, marginBottom:12 }}>🗺️</div>
-                        <div style={{ color:'#fff', fontWeight:600, fontSize:15, marginBottom:6 }}>Drop site plan here or click to browse</div>
-                        <div style={{ color:'#7f98b0', fontSize:13 }}>PDF, JPG, PNG, WEBP · Max 20 MB recommended</div>
+                        <div style={{ color:'#0F1B2D', fontWeight:600, fontSize:15, marginBottom:6 }}>Drop site plan here or click to browse</div>
+                        <div style={{ color:'#5B6B82', fontSize:13 }}>PDF, JPG, PNG, WEBP · Max 20 MB recommended</div>
                       </>
                     )}
                   </div>
                   <input type='file' accept='.pdf,image/jpeg,image/png,image/webp,image/gif' style={{ display:'none' }}
                     onChange={e=>{const f=e.target.files[0]; if(f) setSitePlanFile(f)}} />
                 </label>
-                <div style={{ marginTop:16, color:'#556a80', fontSize:12, lineHeight:1.6 }}>
-                  <strong style={{ color:'#7f98b0' }}>What Claude detects:</strong> sewer mains &amp; laterals, storm drain pipe (LF), catch basins, manholes, underground gas lines, gas meters, water service connections, grease traps, and clean-outs — with pipe sizes and linear footage from the drawing.
+                <div style={{ marginTop:16, color:'#6B7A90', fontSize:12, lineHeight:1.6 }}>
+                  <strong style={{ color:'#5B6B82' }}>What Claude detects:</strong> sewer mains &amp; laterals, storm drain pipe (LF), catch basins, manholes, underground gas lines, gas meters, water service connections, grease traps, and clean-outs — with pipe sizes and linear footage from the drawing.
                 </div>
               </div>
             )}
@@ -3243,9 +3323,9 @@ export default function AppNew(){
             {/* ANALYZING STEP */}
             {sitePlanStep === 'analyzing' && (
               <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:300, gap:20 }}>
-                <div style={{ width:56, height:56, border:`4px solid ${GOLD}33`, borderTop:`4px solid ${GOLD}`, borderRadius:'50%', animation:'spin 1s linear infinite' }} />
+                <div style={{ width:56, height:56, border:`4px solid ${GOLD}33`, borderTop:'4px solid #D5DEEA', borderRadius:'50%', animation:'spin 1s linear infinite' }} />
                 <div style={{ color:GOLD, fontWeight:700, fontSize:16 }}>Analyzing site plan…</div>
-                <div style={{ color:'#7f98b0', fontSize:13 }}>Claude is reading the civil drawing. This takes 10–30 seconds.</div>
+                <div style={{ color:'#5B6B82', fontSize:13 }}>Claude is reading the civil drawing. This takes 10–30 seconds.</div>
               </div>
             )}
 
@@ -3254,13 +3334,13 @@ export default function AppNew(){
               return (
                 <div>
                   {sitePlanResults?.units > 0 && (
-                    <div style={{ background:'#071827', border:`1px solid ${GOLD}44`, borderRadius:8, padding:'10px 16px', marginBottom:16, color:GOLD, fontSize:13 }}>
+                    <div style={{ background:'#FFFFFF', border:`1px solid ${GOLD}44`, borderRadius:8, padding:'10px 16px', marginBottom:16, color:GOLD, fontSize:13 }}>
                       📋 {sitePlanResults.units} lot{sitePlanResults.units !== 1 ? 's' : ''} / unit{sitePlanResults.units !== 1 ? 's' : ''} detected · {sitePlanResults.unit_type}
                     </div>
                   )}
-                  <div style={{ color:'#7f98b0', fontSize:12, marginBottom:12 }}>
-                    Review detected infrastructure. Adjust quantities as needed (pipe runs in linear feet, discrete items as count), uncheck to skip, then click <strong style={{ color:'#fff' }}>Apply to Quote</strong>.
-                    Items without a matching service (manholes, clean-outs, etc.) become <strong style={{ color:'#fff' }}>add-ons</strong>.
+                  <div style={{ color:'#5B6B82', fontSize:12, marginBottom:12 }}>
+                    Review detected infrastructure. Adjust quantities as needed (pipe runs in linear feet, discrete items as count), uncheck to skip, then click <strong style={{ color:'#0F1B2D' }}>Apply to Quote</strong>.
+                    Items without a matching service (manholes, clean-outs, etc.) become <strong style={{ color:'#0F1B2D' }}>add-ons</strong>.
                   </div>
                   <div style={{ overflowX:'auto' }}>
                     <table style={{ width:'100%', borderCollapse:'collapse', minWidth:500 }}>
@@ -3277,21 +3357,21 @@ export default function AppNew(){
                         {sitePlanReviewItems.map((item, idx) => {
                           const isService = !!item.service_id
                           return (
-                            <tr key={item.key} style={{ borderBottom:'1px solid rgba(255,255,255,0.04)', opacity: item.include ? 1 : 0.4, transition:'opacity 0.15s' }}>
+                            <tr key={item.key} style={{ borderBottom:'1px solid #F3F6FB', opacity: item.include ? 1 : 0.4, transition:'opacity 0.15s' }}>
                               <td style={{ padding:'8px 6px', textAlign:'center' }}>
                                 <input type='checkbox' checked={item.include}
                                   onChange={e => setSitePlanReviewItems(prev => prev.map((r,i) => i===idx ? { ...r, include:e.target.checked } : r))}
                                   style={{ accentColor:GOLD, width:15, height:15 }} />
                               </td>
-                              <td style={{ padding:'8px 10px', color:'#e2e8f0', fontSize:13, fontWeight:600 }}>{item.service_name}</td>
+                              <td style={{ padding:'8px 10px', color:'#1F2D42', fontSize:13, fontWeight:600 }}>{item.service_name}</td>
                               <td style={{ padding:'8px 10px', textAlign:'center' }}>
                                 <input type='number' min={0} value={item.confirmed_qty}
                                   onChange={e => setSitePlanReviewItems(prev => prev.map((r,i) => i===idx ? { ...r, confirmed_qty: Number(e.target.value)||0 } : r))}
-                                  style={{ width:70, padding:'4px 6px', background:'#0a1e32', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, textAlign:'center', fontWeight:700, fontSize:14 }} />
+                                  style={{ width:70, padding:'4px 6px', background:'#FFFFFF', color:GOLD, border:`1px solid ${GOLD}66`, borderRadius:4, textAlign:'center', fontWeight:700, fontSize:14 }} />
                               </td>
-                              <td style={{ padding:'8px 10px', color:'#7f98b0', fontSize:12 }}>{item.notes}</td>
+                              <td style={{ padding:'8px 10px', color:'#5B6B82', fontSize:12 }}>{item.notes}</td>
                               <td style={{ padding:'8px 10px' }}>
-                                <span style={{ display:'inline-block', background: isService ? '#0d2b1a' : '#1a2840', color: isService ? '#4caf50' : '#7f98b0', border:`1px solid ${isService ? '#4caf50' : '#334'}`, borderRadius:10, padding:'2px 8px', fontSize:10, fontWeight:600 }}>
+                                <span style={{ display:'inline-block', background: isService ? '#E6F6EE' : '#EEF2F8', color: isService ? '#1B7F4B' : '#5B6B82', border:`1px solid ${isService ? '#4caf50' : '#334'}`, borderRadius:10, padding:'2px 8px', fontSize:10, fontWeight:600 }}>
                                   {isService ? '✓ Service' : '+ Add-on'}
                                 </span>
                               </td>
@@ -3301,7 +3381,7 @@ export default function AppNew(){
                       </tbody>
                     </table>
                   </div>
-                  <div style={{ marginTop:12, color:'#556a80', fontSize:12 }}>
+                  <div style={{ marginTop:12, color:'#6B7A90', fontSize:12 }}>
                     {sitePlanReviewItems.filter(i=>i.include && i.service_id).length} services · {sitePlanReviewItems.filter(i=>i.include && !i.service_id).length} add-ons selected
                   </div>
                 </div>
@@ -3309,7 +3389,7 @@ export default function AppNew(){
             })()}
 
             {sitePlanStep === 'review' && sitePlanReviewItems.length === 0 && (
-              <div style={{ textAlign:'center', padding:40, color:'#7f98b0' }}>
+              <div style={{ textAlign:'center', padding:40, color:'#5B6B82' }}>
                 <div style={{ fontSize:36, marginBottom:12 }}>🔍</div>
                 No civil infrastructure was detected in this file. Try a clearer image or a different page of the plan set.
               </div>
@@ -3317,12 +3397,12 @@ export default function AppNew(){
           </div>
 
           {/* Footer */}
-          <div style={{ flexShrink:0, background:'#041827', borderTop:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+          <div style={{ flexShrink:0, background:'#F3F6FB', borderTop:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap' }}>
             {sitePlanStep === 'upload' && (
               <>
-                <div style={{ color:'#556a80', fontSize:13 }}>{sitePlanFile ? `${sitePlanFile.name} ready` : 'No file selected'}</div>
+                <div style={{ color:'#6B7A90', fontSize:13 }}>{sitePlanFile ? `${sitePlanFile.name} ready` : 'No file selected'}</div>
                 <button onClick={analyzeSitePlan} disabled={!sitePlanFile}
-                  style={{ background: sitePlanFile ? GOLD : '#1a2840', color: sitePlanFile ? NAVY : '#445', border:'none', padding:'11px 28px', borderRadius:8, cursor: sitePlanFile ? 'pointer' : 'default', fontWeight:700, fontSize:15 }}>
+                  style={{ background: sitePlanFile ? GOLD : '#EEF2F8', color: sitePlanFile ? '#FFFFFF' : '#5B6B82', border:'none', padding:'11px 28px', borderRadius:8, cursor: sitePlanFile ? 'pointer' : 'default', fontWeight:700, fontSize:15 }}>
                   Analyze with AI
                 </button>
               </>
@@ -3330,11 +3410,11 @@ export default function AppNew(){
             {sitePlanStep === 'review' && (
               <>
                 <button onClick={() => { setSitePlanStep('upload'); setSitePlanFile(null); setSitePlanResults(null); setSitePlanReviewItems([]) }}
-                  style={{ background:'transparent', color:'#7f98b0', border:'1px solid #334', padding:'10px 20px', borderRadius:8, cursor:'pointer' }}>
+                  style={{ background:'transparent', color:'#5B6B82', border:'1px solid #D5DEEA', padding:'10px 20px', borderRadius:8, cursor:'pointer' }}>
                   ← Upload Different File
                 </button>
                 <button onClick={applySitePlanToQuote} disabled={sitePlanReviewItems.filter(i=>i.include && i.confirmed_qty > 0).length === 0}
-                  style={{ background:GOLD, color:NAVY, border:'none', padding:'11px 28px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15 }}>
+                  style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'11px 28px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15 }}>
                   Apply to Quote ({sitePlanReviewItems.filter(i=>i.include && i.confirmed_qty > 0).length} items)
                 </button>
               </>
@@ -3348,21 +3428,21 @@ export default function AppNew(){
         const editorSvcs = services.filter(s => s.enabled && (
           s.id === 'wh_replacement' ? (s.garageQty||0) + (s.atticQty||0) > 0 : (s.qty||0) > 0
         ))
-        const ACCENTS = ['#4a90d9', '#c9a84c', '#9b59b6']
+        const ACCENTS = ['#1D5FD6', '#C9500A', '#6B3FD1']
         return (
-          <div style={{ position:'fixed', inset:0, background:'rgba(4,24,39,0.97)', zIndex:1200, display:'flex', flexDirection:'column', overflow:'hidden' }}>
+          <div style={{ position:'fixed', inset:0, background:'rgba(245,248,252,0.98)', zIndex:1200, display:'flex', flexDirection:'column', overflow:'hidden' }}>
             {/* Header */}
-            <div style={{ flexShrink:0, background:'#041827', borderBottom:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+            <div style={{ flexShrink:0, background:'#F3F6FB', borderBottom:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
               <div>
                 <div style={{ color:GOLD, fontWeight:700, fontSize:17 }}>◈ Multi-Option Quote</div>
-                <div style={{ color:'#7f98b0', fontSize:12, marginTop:2 }}>Create up to 3 pricing tiers — client views all and picks one</div>
+                <div style={{ color:'#5B6B82', fontSize:12, marginTop:2 }}>Create up to 3 pricing tiers — client views all and picks one</div>
               </div>
-              <button onClick={() => setShowOptionsEditor(false)} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'6px 14px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+              <button onClick={() => setShowOptionsEditor(false)} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'6px 14px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
             </div>
             {/* Body */}
             <div style={{ flex:1, overflowY:'auto', padding:20 }}>
               {editorSvcs.length === 0 && (
-                <div style={{ background:'#1a2840', borderRadius:8, padding:'10px 14px', marginBottom:14, color:'#7f98b0', fontSize:13 }}>
+                <div style={{ background:'#EEF2F8', borderRadius:8, padding:'10px 14px', marginBottom:14, color:'#5B6B82', fontSize:13 }}>
                   ℹ Enable services in the main form to pre-populate the "What's Included" checkboxes, or set prices and descriptions manually.
                 </div>
               )}
@@ -3370,24 +3450,24 @@ export default function AppNew(){
                 {quoteOptions.map((opt, idx) => {
                   const accent = ACCENTS[idx] || GOLD
                   return (
-                    <div key={idx} style={{ background:'#071827', borderRadius:10, padding:16, borderTop:`3px solid ${accent}` }}>
+                    <div key={idx} style={{ background:'#FFFFFF', borderRadius:10, padding:16, borderTop:`3px solid ${accent}` }}>
                       {/* Label */}
                       <div style={{ marginBottom:12 }}>
-                        <label style={{ color:'#7f98b0', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Option Label</label>
+                        <label style={{ color:'#5B6B82', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Option Label</label>
                         <input value={opt.label} onChange={e=>updateOption(idx,'label',e.target.value)}
-                          style={{ width:'100%', padding:'8px 10px', background:'#0a1e32', color:'#fff', border:`1px solid ${accent}`, borderRadius:6, fontSize:14, fontWeight:700, boxSizing:'border-box' }} />
+                          style={{ width:'100%', padding:'8px 10px', background:'#FFFFFF', color:'#0F1B2D', border:`1px solid ${accent}`, borderRadius:6, fontSize:14, fontWeight:700, boxSizing:'border-box' }} />
                       </div>
                       {/* Description */}
                       <div style={{ marginBottom:12 }}>
-                        <label style={{ color:'#7f98b0', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Tagline</label>
+                        <label style={{ color:'#5B6B82', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Tagline</label>
                         <input value={opt.description||''} onChange={e=>updateOption(idx,'description',e.target.value)}
                           placeholder="e.g. Essential plumbing, best value"
-                          style={{ width:'100%', padding:'8px 10px', background:'#0a1e32', color:'#fff', border:'1px solid #1a3450', borderRadius:6, fontSize:13, boxSizing:'border-box' }} />
+                          style={{ width:'100%', padding:'8px 10px', background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', borderRadius:6, fontSize:13, boxSizing:'border-box' }} />
                       </div>
                       {/* Services checkboxes */}
                       {editorSvcs.length > 0 && (
                         <div style={{ marginBottom:12 }}>
-                          <label style={{ color:'#7f98b0', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:8 }}>What's Included</label>
+                          <label style={{ color:'#5B6B82', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:8 }}>What's Included</label>
                           {editorSvcs.map(s => {
                             const checked = (opt.services||[]).some(os => os.id === s.id)
                             return (
@@ -3395,7 +3475,7 @@ export default function AppNew(){
                                 <input type='checkbox' checked={checked}
                                   onChange={e=>toggleOptionService(idx, s.id, s.name, e.target.checked)}
                                   style={{ accentColor:accent, width:14, height:14, flexShrink:0 }} />
-                                <span style={{ color: checked ? '#e2e8f0' : '#556a80', fontSize:13, transition:'color 0.1s' }}>{s.name}</span>
+                                <span style={{ color: checked ? '#1F2D42' : '#6B7A90', fontSize:13, transition:'color 0.1s' }}>{s.name}</span>
                               </label>
                             )
                           })}
@@ -3403,20 +3483,20 @@ export default function AppNew(){
                       )}
                       {/* Price */}
                       <div style={{ marginBottom:12 }}>
-                        <label style={{ color:'#7f98b0', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Price</label>
+                        <label style={{ color:'#5B6B82', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Price</label>
                         <div style={{ display:'flex' }}>
-                          <span style={{ background:'#0a1e32', border:`1px solid ${accent}`, borderRight:'none', padding:'8px 10px', borderRadius:'6px 0 0 6px', color:accent, fontWeight:700, fontSize:15 }}>$</span>
+                          <span style={{ background:'#FFFFFF', border:`1px solid ${accent}`, borderRight:'none', padding:'8px 10px', borderRadius:'6px 0 0 6px', color:accent, fontWeight:700, fontSize:15 }}>$</span>
                           <input type='number' value={opt.total||''} onChange={e=>updateOption(idx,'total',Number(e.target.value)||0)}
                             placeholder='0'
-                            style={{ flex:1, padding:'8px 10px', background:'#0a1e32', color:accent, border:`1px solid ${accent}`, borderLeft:'none', borderRadius:'0 6px 6px 0', fontSize:16, fontWeight:700, boxSizing:'border-box', minWidth:0 }} />
+                            style={{ flex:1, padding:'8px 10px', background:'#FFFFFF', color:accent, border:`1px solid ${accent}`, borderLeft:'none', borderRadius:'0 6px 6px 0', fontSize:16, fontWeight:700, boxSizing:'border-box', minWidth:0 }} />
                         </div>
                       </div>
                       {/* Notes */}
                       <div>
-                        <label style={{ color:'#7f98b0', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Notes (optional)</label>
+                        <label style={{ color:'#5B6B82', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.8px', display:'block', marginBottom:4 }}>Notes (optional)</label>
                         <textarea value={opt.notes||''} onChange={e=>updateOption(idx,'notes',e.target.value)}
                           rows={2} placeholder="e.g. Includes 1-year labor warranty"
-                          style={{ width:'100%', padding:'8px 10px', background:'#0a1e32', color:'#fff', border:'1px solid #1a3450', borderRadius:6, fontSize:13, boxSizing:'border-box', resize:'vertical', fontFamily:'inherit' }} />
+                          style={{ width:'100%', padding:'8px 10px', background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', borderRadius:6, fontSize:13, boxSizing:'border-box', resize:'vertical', fontFamily:'inherit' }} />
                       </div>
                     </div>
                   )
@@ -3424,11 +3504,11 @@ export default function AppNew(){
               </div>
             </div>
             {/* Footer */}
-            <div style={{ flexShrink:0, background:'#041827', borderTop:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <div style={{ color:'#7f98b0', fontSize:13 }}>
+            <div style={{ flexShrink:0, background:'#F3F6FB', borderTop:`1px solid ${GOLD}33`, padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+              <div style={{ color:'#5B6B82', fontSize:13 }}>
                 {quoteOptions.filter(o=>o.total>0).length} of {quoteOptions.length} options priced
               </div>
-              <button onClick={saveOptions} style={{ background:GOLD, color:NAVY, border:'none', padding:'11px 28px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15 }}>
+              <button onClick={saveOptions} style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'11px 28px', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15 }}>
                 Save & Get Link
               </button>
             </div>
@@ -3458,16 +3538,16 @@ export default function AppNew(){
 
       {/* Inactivity warning toast */}
       {showInactivityWarning && (
-        <div style={{ position:'fixed', bottom:24, left:'50%', transform:'translateX(-50%)', zIndex:9999, background:'#1a1000', border:`2px solid ${GOLD}`, borderRadius:10, padding:'14px 20px', boxShadow:'0 8px 40px rgba(0,0,0,0.6)', maxWidth:400, width:'calc(100% - 40px)', textAlign:'center' }}>
+        <div style={{ position:'fixed', bottom:24, left:'50%', transform:'translateX(-50%)', zIndex:9999, background:'#1a1000', border:'2px solid #D5DEEA', borderRadius:10, padding:'14px 20px', boxShadow:'0 8px 40px rgba(0,0,0,0.6)', maxWidth:400, width:'calc(100% - 40px)', textAlign:'center' }}>
           <div style={{ color:GOLD, fontWeight:700, fontSize:14, marginBottom:4 }}>
             You will be signed out in 1 minute due to inactivity.
           </div>
-          <div style={{ color:'#9fb0c6', fontSize:12, marginBottom:10 }}>
+          <div style={{ color:'#4A5A70', fontSize:12, marginBottom:10 }}>
             Tu sesión cerrará en 1 minuto por inactividad.
           </div>
           <button
             onClick={() => setShowInactivityWarning(false)}
-            style={{ padding:'6px 20px', background:GOLD, color:NAVY, border:'none', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:700 }}
+            style={{ padding:'6px 20px', background:GOLD, color:'#FFFFFF', border:'none', borderRadius:6, cursor:'pointer', fontSize:13, fontWeight:700 }}
           >
             Keep me signed in
           </button>
@@ -3478,11 +3558,11 @@ export default function AppNew(){
 }
 
 function QEStepper({ value, onChange, min = 0 }) {
-  const btnStyle = { width: 36, height: 36, borderRadius: 8, border: '1px solid #2a3f58', background: '#0a1628', color: '#fff', fontSize: 22, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1, flexShrink: 0 }
+  const btnStyle = { width: 36, height: 36, borderRadius: 8, border: '1px solid #D5DEEA', background: '#F5F8FC', color: '#0F1B2D', fontSize: 22, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1, flexShrink: 0 }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <button type='button' style={btnStyle} onClick={() => onChange(Math.max(min, value - 1))}>−</button>
-      <span style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, fontSize: 16, color: '#e2e8f0' }}>{value}</span>
+      <span style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, fontSize: 16, color: '#1F2D42' }}>{value}</span>
       <button type='button' style={btnStyle} onClick={() => onChange(value + 1)}>+</button>
     </div>
   )
@@ -3591,16 +3671,16 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
     }
   }
 
-  const inputStyle = { width: '100%', background: '#0d1f30', color: '#fff', border: '1px solid #2a3f58', borderRadius: 8, padding: '10px 12px', fontSize: 15, boxSizing: 'border-box' }
-  const labelStyle = { color: '#7f98b0', fontSize: 12, display: 'block', marginBottom: 4 }
+  const inputStyle = { width: '100%', background: '#FFFFFF', color: '#0F1B2D', border: '1px solid #D5DEEA', borderRadius: 8, padding: '10px 12px', fontSize: 15, boxSizing: 'border-box' }
+  const labelStyle = { color: '#5B6B82', fontSize: 12, display: 'block', marginBottom: 4 }
   const QE_GROUPS = SERVICE_GROUPS
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: NAVY, display: 'flex', flexDirection: 'column' }}>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: '#F5F8FC', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
-      <div style={{ flexShrink: 0, background: '#071827', borderBottom: `2px solid ${GOLD}`, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ flexShrink: 0, background: '#FFFFFF', borderBottom: '2px solid #D5DEEA', padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ color: GOLD, fontWeight: 700, fontSize: 17 }}>⚡ Quick Estimate</div>
-        <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#7f98b0', fontSize: 24, cursor: 'pointer', lineHeight: 1, padding: '0 4px' }}>✕</button>
+        <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#5B6B82', fontSize: 24, cursor: 'pointer', lineHeight: 1, padding: '0 4px' }}>✕</button>
       </div>
 
       {/* Scrollable body */}
@@ -3637,9 +3717,9 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
             {['New Construction', 'Existing - Service'].map(pt => (
               <button key={pt} type='button' onClick={() => setQProjectType(pt)} style={{
                 flex: 1, padding: '10px 6px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer',
-                background: qProjectType === pt ? GOLD : '#0d1f30',
-                color: qProjectType === pt ? NAVY : '#9fb0c6',
-                border: qProjectType === pt ? `1px solid ${GOLD}` : '1px solid #2a3f58',
+                background: qProjectType === pt ? GOLD : '#FFFFFF',
+                color: qProjectType === pt ? '#FFFFFF' : '#4A5A70',
+                border: qProjectType === pt ? '1px solid #D5DEEA' : '1px solid #D5DEEA',
               }}>{pt}</button>
             ))}
           </div>
@@ -3647,26 +3727,26 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
 
         {/* New Construction fixture pricing */}
         {isNC && (
-          <div style={{ background: '#071827', borderRadius: 10, padding: 14, marginBottom: 16, border: '1px solid #1a3148' }}>
+          <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 14, marginBottom: 16, border: '1px solid #D5DEEA' }}>
             <div style={{ color: GOLD, fontWeight: 700, fontSize: 13, marginBottom: 14 }}>Fixtures &amp; Pricing</div>
             {[
               { label: 'Houses', value: qHouses, set: setQHouses, min: 1 },
               { label: 'Fixtures / House', value: qFixtures, set: setQFixtures, min: 1 },
             ].map(({ label, value, set, min }) => (
               <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span style={{ color: '#9fb0c6', fontSize: 14 }}>{label}</span>
+                <span style={{ color: '#4A5A70', fontSize: 14 }}>{label}</span>
                 <QEStepper value={value} onChange={set} min={min} />
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#9fb0c6', fontSize: 14 }}>Price / Fixture</span>
+              <span style={{ color: '#4A5A70', fontSize: 14 }}>Price / Fixture</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ color: '#7f98b0' }}>$</span>
+                <span style={{ color: '#5B6B82' }}>$</span>
                 <input type='number' value={qPrice} onChange={e => setQPrice(Number(e.target.value))}
-                  style={{ width: 90, background: '#0a1628', color: '#fff', border: '1px solid #2a3f58', borderRadius: 8, padding: '8px 10px', fontSize: 15, textAlign: 'right' }} />
+                  style={{ width: 90, background: '#F5F8FC', color: '#0F1B2D', border: '1px solid #D5DEEA', borderRadius: 8, padding: '8px 10px', fontSize: 15, textAlign: 'right' }} />
               </div>
             </div>
-            <div style={{ marginTop: 12, padding: '8px 0', borderTop: '1px solid #1a3148', color: '#556a80', fontSize: 12 }}>
+            <div style={{ marginTop: 12, padding: '8px 0', borderTop: '1px solid #D5DEEA', color: '#6B7A90', fontSize: 12 }}>
               Base: {qHouses} houses × {qFixtures} fixtures × ${qPrice.toLocaleString()} = <span style={{ color: GOLD, fontWeight: 700 }}>{formatCurrency(qHouses * qFixtures * qPrice)}</span>
             </div>
           </div>
@@ -3679,7 +3759,7 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
             const groupSvcs = group.ids.map(id => qSvc.find(s => s.id === id)).filter(Boolean)
             return (
               <div key={group.label} style={{ marginBottom: 14 }}>
-                <div style={{ color: '#556a80', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, marginBottom: 6 }}>{group.label}</div>
+                <div style={{ color: '#6B7A90', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, marginBottom: 6 }}>{group.label}</div>
                 {groupSvcs.map(s => {
                   const isTap = s.id === 'water_tap' || s.id === 'sewer_tap'
                   const isWHR = s.id === 'wh_replacement'
@@ -3688,20 +3768,20 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
                     <div key={s.id} style={{ marginBottom: 6 }}>
                       <div onClick={() => toggleSvc(s.id)} style={{
                         display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
-                        background: s.enabled ? '#0d2035' : '#071827',
-                        border: s.enabled ? `1px solid ${GOLD}` : '1px solid #1a3148',
+                        background: s.enabled ? '#0d2035' : '#FFFFFF',
+                        border: s.enabled ? '1px solid #D5DEEA' : '1px solid #D5DEEA',
                         borderRadius: s.enabled ? '8px 8px 0 0' : 8,
                         padding: '10px 12px',
                       }}>
                         <div style={{
                           width: 18, height: 18, borderRadius: 4, flexShrink: 0,
                           background: s.enabled ? GOLD : 'transparent',
-                          border: s.enabled ? `2px solid ${GOLD}` : '2px solid #2a3f58',
+                          border: s.enabled ? '2px solid #D5DEEA' : '2px solid #D5DEEA',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
-                          {s.enabled && <span style={{ color: NAVY, fontSize: 11, fontWeight: 900, lineHeight: 1 }}>✓</span>}
+                          {s.enabled && <span style={{ color: '#0F1B2D', fontSize: 11, fontWeight: 900, lineHeight: 1 }}>✓</span>}
                         </div>
-                        <span style={{ color: s.enabled ? '#e2e8f0' : '#9fb0c6', fontSize: 14, flex: 1 }}>{s.name}</span>
+                        <span style={{ color: s.enabled ? '#1F2D42' : '#4A5A70', fontSize: 14, flex: 1 }}>{s.name}</span>
                         {s.enabled && (
                           <span style={{ color: GOLD, fontSize: 13, fontWeight: 600 }}>
                             {isWHR ? formatCurrency(whrTotal) : isTap ? '' : formatCurrency((s.qty || 0) * (s.unit || 0))}
@@ -3710,22 +3790,22 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
                       </div>
                       {s.enabled && (
                         <div onClick={e => e.stopPropagation()} style={{
-                          background: '#041827', border: `1px solid ${GOLD}`, borderTop: 'none',
+                          background: '#F3F6FB', border: '1px solid #D5DEEA', borderTop: 'none',
                           borderRadius: '0 0 8px 8px', padding: '10px 12px',
                         }}>
                           {isWHR ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                               {[['Garage', 'garageQty', 'garageUnit'], ['Attic', 'atticQty', 'atticUnit']].map(([label, qKey, uKey]) => (
                                 <div key={label}>
-                                  <div style={{ color: '#556a80', fontSize: 11, fontWeight: 700, marginBottom: 5 }}>{label}</div>
+                                  <div style={{ color: '#6B7A90', fontSize: 11, fontWeight: 700, marginBottom: 5 }}>{label}</div>
                                   <div style={{ display: 'flex', gap: 8 }}>
                                     <div style={{ flex: 1 }}>
-                                      <div style={{ color: '#556a80', fontSize: 11, marginBottom: 3 }}>Qty</div>
+                                      <div style={{ color: '#6B7A90', fontSize: 11, marginBottom: 3 }}>Qty</div>
                                       <input type='number' value={s[qKey] || 0} onChange={e => updateSvc(s.id, qKey, Number(e.target.value))}
                                         style={{ ...inputStyle, fontSize: 14 }} />
                                     </div>
                                     <div style={{ flex: 2 }}>
-                                      <div style={{ color: '#556a80', fontSize: 11, marginBottom: 3 }}>Unit Price ($)</div>
+                                      <div style={{ color: '#6B7A90', fontSize: 11, marginBottom: 3 }}>Unit Price ($)</div>
                                       <input type='number' value={s[uKey] || 0} onChange={e => updateSvc(s.id, uKey, Number(e.target.value))}
                                         style={{ ...inputStyle, fontSize: 14 }} />
                                     </div>
@@ -3743,12 +3823,12 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
                           ) : (
                             <div style={{ display: 'flex', gap: 8 }}>
                               <div style={{ flex: 1 }}>
-                                <div style={{ color: '#556a80', fontSize: 11, marginBottom: 3 }}>Qty</div>
+                                <div style={{ color: '#6B7A90', fontSize: 11, marginBottom: 3 }}>Qty</div>
                                 <input type='number' value={s.qty || 0} onChange={e => updateSvc(s.id, 'qty', Number(e.target.value))}
                                   style={{ ...inputStyle, fontSize: 14 }} />
                               </div>
                               <div style={{ flex: 2 }}>
-                                <div style={{ color: '#556a80', fontSize: 11, marginBottom: 3 }}>Unit Price ($)</div>
+                                <div style={{ color: '#6B7A90', fontSize: 11, marginBottom: 3 }}>Unit Price ($)</div>
                                 <input type='number' value={s.unit || 0} onChange={e => updateSvc(s.id, 'unit', Number(e.target.value))}
                                   style={{ ...inputStyle, fontSize: 14 }} />
                               </div>
@@ -3772,18 +3852,18 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
         </div>
 
         {errMsg && (
-          <div style={{ color: '#ff6b6b', fontSize: 14, marginBottom: 12, background: '#1a0a0a', borderRadius: 8, padding: '10px 14px', border: '1px solid #5c1a1a' }}>{errMsg}</div>
+          <div style={{ color: '#C62828', fontSize: 14, marginBottom: 12, background: '#FDECEC', borderRadius: 8, padding: '10px 14px', border: '1px solid #F5C2C2' }}>{errMsg}</div>
         )}
       </div>
 
       {/* Sticky footer */}
-      <div style={{ flexShrink: 0, background: '#071827', borderTop: `2px solid ${GOLD}`, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ flexShrink: 0, background: '#FFFFFF', borderTop: '2px solid #D5DEEA', padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-          <div style={{ color: '#7f98b0', fontSize: 12 }}>Estimate Total</div>
+          <div style={{ color: '#5B6B82', fontSize: 12 }}>Estimate Total</div>
           <div style={{ color: GOLD, fontSize: 22, fontWeight: 700 }}>{formatCurrency(qTotal)}</div>
         </div>
         <button onClick={handleSave} disabled={saving} style={{
-          background: saving ? '#7a6228' : GOLD, color: NAVY, border: 'none',
+          background: saving ? '#7a6228' : GOLD, color: '#FFFFFF', border: 'none',
           borderRadius: 10, padding: '13px 28px', fontWeight: 700, fontSize: 16,
           cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1,
         }}>
@@ -3796,14 +3876,14 @@ function QuickEstimateModal({ onClose, onSaved, contractorNames, defaultContract
 
 function PaymentThankYouPage() {
   return (
-    <div style={{ minHeight:'100vh', background:'#0a1628', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:20, fontFamily:'sans-serif' }}>
+    <div style={{ minHeight:'100vh', background:'#F5F8FC', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:20, fontFamily:'sans-serif' }}>
       <div style={{ textAlign:'center', maxWidth:440 }}>
-        <div style={{ fontSize:56, marginBottom:16, color:'#4caf50' }}>✓</div>
-        <h1 style={{ color:'#4caf50', fontSize:26, marginBottom:10, fontWeight:700 }}>Payment Received!</h1>
-        <p style={{ color:'#9fb0c6', fontSize:16, lineHeight:1.6, margin:0 }}>
+        <div style={{ fontSize:56, marginBottom:16, color:'#1B7F4B' }}>✓</div>
+        <h1 style={{ color:'#1B7F4B', fontSize:26, marginBottom:10, fontWeight:700 }}>Payment Received!</h1>
+        <p style={{ color:'#4A5A70', fontSize:16, lineHeight:1.6, margin:0 }}>
           Thank you for your payment. Your contractor will be notified and your invoice has been marked as paid.
         </p>
-        <p style={{ color:'#556a80', fontSize:12, marginTop:20 }}>Powered by FieldQuote &amp; Stripe</p>
+        <p style={{ color:'#6B7A90', fontSize:12, marginTop:20 }}>Powered by FieldQuote &amp; Stripe</p>
       </div>
     </div>
   )
@@ -3893,7 +3973,7 @@ function SignaturePage({ token }) {
     setSubmitting(false)
   }
 
-  const wrap = { minHeight:'100vh', background:'#f4f6f9', color:'#0a1628', fontFamily:'system-ui,-apple-system,sans-serif' }
+  const wrap = { minHeight:'100vh', background:'#f4f6f9', color:'#0F1B2D', fontFamily:'system-ui,-apple-system,sans-serif' }
   const center = { ...wrap, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }
 
   if (loading) return <div style={center}><div style={{ color:'#666' }}>Loading document…</div></div>
@@ -3903,7 +3983,7 @@ function SignaturePage({ token }) {
       <div style={{ textAlign:'center' }}>
         <div style={{ fontSize:40, marginBottom:12 }}>🔗</div>
         <div style={{ fontWeight:700, color:'#c00', marginBottom:6 }}>Link not found</div>
-        <div style={{ color:'#888', fontSize:14 }}>{fetchError}</div>
+        <div style={{ color:'#6B7A90', fontSize:14 }}>{fetchError}</div>
       </div>
     </div>
   )
@@ -3912,8 +3992,8 @@ function SignaturePage({ token }) {
     <div style={center}>
       <div style={{ textAlign:'center', maxWidth:380 }}>
         <div style={{ fontSize:60, marginBottom:16 }}>✅</div>
-        <h2 style={{ margin:'0 0 10px', color:'#0a1628' }}>Document Signed!</h2>
-        <p style={{ color:'#555', lineHeight:1.6, margin:0 }}>{doneMsg}</p>
+        <h2 style={{ margin:'0 0 10px', color:'#0F1B2D' }}>Document Signed!</h2>
+        <p style={{ color:'#6B7A90', lineHeight:1.6, margin:0 }}>{doneMsg}</p>
         <p style={{ color:'#aaa', fontSize:13, marginTop:14 }}>Secured by FieldQuote</p>
       </div>
     </div>
@@ -3924,9 +4004,9 @@ function SignaturePage({ token }) {
   return (
     <div style={wrap}>
       {/* Header */}
-      <div style={{ background:'#0a1628', padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+      <div style={{ background:'#F5F8FC', padding:'14px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
         <img src={doc?.logo_url || '/logo.svg'} alt={doc?.logo_url ? doc.contractor || 'Logo' : 'FieldQuote'} style={{ height:34, maxWidth:120, objectFit:'contain' }} />
-        <div style={{ color:'#c9a84c', fontWeight:700, fontSize:14 }}>{doc.contractor}</div>
+        <div style={{ color:'#1D5FD6', fontWeight:700, fontSize:14 }}>{doc.contractor}</div>
       </div>
 
       <div style={{ maxWidth:500, margin:'0 auto', padding:20 }}>
@@ -3936,16 +4016,16 @@ function SignaturePage({ token }) {
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:12 }}>
             <div>
               <div style={{ fontSize:11, textTransform:'uppercase', letterSpacing:'0.12em', color:'#999', marginBottom:4 }}>{doc.doc_type === 'invoice' ? 'Invoice' : 'Quote'}</div>
-              <div style={{ fontWeight:800, fontSize:22, color:'#0a1628' }}>{doc.doc_number}</div>
+              <div style={{ fontWeight:800, fontSize:22, color:'#0F1B2D' }}>{doc.doc_number}</div>
             </div>
             <div style={{ textAlign:'right' }}>
               <div style={{ fontSize:11, color:'#999', marginBottom:4 }}>Total</div>
-              <div style={{ fontWeight:800, fontSize:26, color:'#c9a84c' }}>{formatCurrency(doc.total)}</div>
+              <div style={{ fontWeight:800, fontSize:26, color:'#1D5FD6' }}>{formatCurrency(doc.total)}</div>
             </div>
           </div>
-          {doc.client ? <div style={{ marginBottom:4, fontSize:14 }}><span style={{ color:'#888' }}>Client: </span><strong>{doc.client}</strong></div> : null}
-          {doc.address ? <div style={{ marginBottom:4, fontSize:14 }}><span style={{ color:'#888' }}>Address: </span>{doc.address}</div> : null}
-          {doc.created_at ? <div style={{ color:'#bbb', fontSize:12, marginTop:8 }}>Issued {new Date(doc.created_at).toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' })}</div> : null}
+          {doc.client ? <div style={{ marginBottom:4, fontSize:14 }}><span style={{ color:'#6B7A90' }}>Client: </span><strong>{doc.client}</strong></div> : null}
+          {doc.address ? <div style={{ marginBottom:4, fontSize:14 }}><span style={{ color:'#6B7A90' }}>Address: </span>{doc.address}</div> : null}
+          {doc.created_at ? <div style={{ color:'#6B7A90', fontSize:12, marginTop:8 }}>Issued {new Date(doc.created_at).toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' })}</div> : null}
         </div>
 
         {/* Agreement notice */}
@@ -3955,37 +4035,37 @@ function SignaturePage({ token }) {
 
         {/* Full name */}
         <div style={{ marginBottom:16 }}>
-          <label style={{ display:'block', marginBottom:6, fontWeight:600, fontSize:14, color:'#0a1628' }}>Your Full Name *</label>
+          <label style={{ display:'block', marginBottom:6, fontWeight:600, fontSize:14, color:'#0F1B2D' }}>Your Full Name *</label>
           <input value={name} onChange={e=>setName(e.target.value)} placeholder='Type your legal name'
-            style={{ width:'100%', padding:12, borderRadius:8, border:'1.5px solid #d0d5dd', fontSize:16, boxSizing:'border-box', background:'#fff', color:'#0a1628' }} />
+            style={{ width:'100%', padding:12, borderRadius:8, border:'1.5px solid #d0d5dd', fontSize:16, boxSizing:'border-box', background:'#fff', color:'#0F1B2D' }} />
         </div>
 
         {/* Signature canvas */}
         <div style={{ marginBottom:16 }}>
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6 }}>
-            <label style={{ fontWeight:600, fontSize:14, color:'#0a1628' }}>Draw Your Signature *</label>
-            {!isEmpty && <button onClick={clearCanvas} style={{ background:'none', border:'none', color:'#e05252', cursor:'pointer', fontSize:13, padding:0, fontWeight:600 }}>Clear</button>}
+            <label style={{ fontWeight:600, fontSize:14, color:'#0F1B2D' }}>Draw Your Signature *</label>
+            {!isEmpty && <button onClick={clearCanvas} style={{ background:'none', border:'none', color:'#C62828', cursor:'pointer', fontSize:13, padding:0, fontWeight:600 }}>Clear</button>}
           </div>
           <canvas ref={canvasRef} width={460} height={160}
             onMouseDown={onStart} onMouseMove={onMove} onMouseUp={onEnd} onMouseLeave={onEnd}
             onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}
             style={{ width:'100%', height:160, border:'1.5px solid #d0d5dd', borderRadius:8, background:'#fff', cursor:'crosshair', touchAction:'none', display:'block' }} />
-          {isEmpty && <div style={{ textAlign:'center', color:'#bbb', fontSize:12, marginTop:6 }}>Sign with your finger or mouse</div>}
+          {isEmpty && <div style={{ textAlign:'center', color:'#6B7A90', fontSize:12, marginTop:6 }}>Sign with your finger or mouse</div>}
         </div>
 
         {/* Agree checkbox */}
         <label style={{ display:'flex', gap:10, alignItems:'flex-start', marginBottom:20, cursor:'pointer' }}>
           <input type='checkbox' checked={agreed} onChange={e=>setAgreed(e.target.checked)} style={{ marginTop:3, width:18, height:18, flexShrink:0, cursor:'pointer' }} />
-          <span style={{ fontSize:13, color:'#555', lineHeight:1.6 }}>I agree to the terms above and understand this electronic signature is legally binding.</span>
+          <span style={{ fontSize:13, color:'#6B7A90', lineHeight:1.6 }}>I agree to the terms above and understand this electronic signature is legally binding.</span>
         </label>
 
         {/* Submit */}
         <button onClick={submit} disabled={submitting || !canSign}
-          style={{ width:'100%', padding:16, borderRadius:10, background: canSign && !submitting ? '#0a1628' : '#ccc', color:'#fff', border:'none', fontWeight:700, fontSize:16, cursor: canSign && !submitting ? 'pointer' : 'not-allowed', transition:'background 0.15s' }}>
+          style={{ width:'100%', padding:16, borderRadius:10, background: canSign && !submitting ? '#F5F8FC' : '#ccc', color:'#0F1B2D', border:'none', fontWeight:700, fontSize:16, cursor: canSign && !submitting ? 'pointer' : 'not-allowed', transition:'background 0.15s' }}>
           {submitting ? 'Submitting…' : 'Submit Signature'}
         </button>
 
-        <div style={{ textAlign:'center', marginTop:14, color:'#bbb', fontSize:11 }}>Secured by FieldQuote · Electronic Signature</div>
+        <div style={{ textAlign:'center', marginTop:14, color:'#6B7A90', fontSize:11 }}>Secured by FieldQuote · Electronic Signature</div>
       </div>
     </div>
   )
@@ -4084,21 +4164,21 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
     { label: 'Quotes This Month',   value: quotesThisMonth,   isCount: true,  accent: GOLD },
     { label: 'Invoices This Month', value: invoicesThisMonth, isCount: true,  accent: GOLD },
     { label: 'Billed This Month',   value: billedThisMonth,   isCount: false, accent: GOLD },
-    { label: 'Paid This Month',     value: paidThisMonth,     isCount: false, accent: '#4caf50' },
-    { label: 'Total Pending',       value: totalPending,      isCount: false, accent: '#e8a020' },
+    { label: 'Paid This Month',     value: paidThisMonth,     isCount: false, accent: '#1B7F4B' },
+    { label: 'Total Pending',       value: totalPending,      isCount: false, accent: '#B85F00' },
   ]
 
   return (
-    <div style={{ marginTop:20, background:'#041827', borderRadius:10, padding:16 }}>
+    <div style={{ marginTop:20, background:'#F3F6FB', borderRadius:10, padding:16 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
         <h4 style={{ color:GOLD, margin:0 }}>Dashboard</h4>
-        <button onClick={onClose} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+        <button onClick={onClose} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
       </div>
 
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(140px, 1fr))', gap:10, marginBottom:20 }}>
         {statCards.map(card => (
-          <div key={card.label} style={{ background:'#071827', borderRadius:8, padding:'14px 16px', borderTop:`3px solid ${card.accent}` }}>
-            <div style={{ color:'#7f98b0', fontSize:11, marginBottom:8, textTransform:'uppercase', letterSpacing:'0.5px', lineHeight:1.3 }}>{card.label}</div>
+          <div key={card.label} style={{ background:'#FFFFFF', borderRadius:8, padding:'14px 16px', borderTop:`3px solid ${card.accent}` }}>
+            <div style={{ color:'#5B6B82', fontSize:11, marginBottom:8, textTransform:'uppercase', letterSpacing:'0.5px', lineHeight:1.3 }}>{card.label}</div>
             <div style={{ color:card.accent, fontWeight:700, fontSize:24 }}>
               {card.isCount ? card.value : formatCurrency(card.value)}
             </div>
@@ -4106,11 +4186,11 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
         ))}
       </div>
 
-      <div style={{ background:'#071827', borderRadius:8, padding:'16px 16px 12px' }}>
-        <div style={{ color:'#7f98b0', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:14 }}>Income — Last 6 Months</div>
+      <div style={{ background:'#FFFFFF', borderRadius:8, padding:'16px 16px 12px' }}>
+        <div style={{ color:'#5B6B82', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:14 }}>Income — Last 6 Months</div>
         <div style={{ position:'relative', height: BAR_H + 30 }}>
           {[0.25, 0.5, 0.75, 1].map(p => (
-            <div key={p} style={{ position:'absolute', left:0, right:0, bottom: 24 + p * BAR_H, borderTop:'1px solid rgba(255,255,255,0.05)', zIndex:0 }}>
+            <div key={p} style={{ position:'absolute', left:0, right:0, bottom: 24 + p * BAR_H, borderTop:'1px solid #EDF1F7', zIndex:0 }}>
               <span style={{ position:'absolute', right:'100%', paddingRight:6, fontSize:10, color:'rgba(255,255,255,0.2)', transform:'translateY(-50%)', whiteSpace:'nowrap' }}>
                 {formatCurrency(maxVal * p)}
               </span>
@@ -4125,47 +4205,47 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
                       height: m.billed > 0 ? `${Math.max(3, Math.round(m.billed / maxVal * BAR_H))}px` : 0,
                       transition:'height 0.4s ease', opacity:0.9 }} />
                   <div title={`Paid: ${formatCurrency(m.paid)}`}
-                    style={{ flex:1, background:'#4caf50', borderRadius:'3px 3px 0 0',
+                    style={{ flex:1, background:'#1B7F4B', borderRadius:'3px 3px 0 0',
                       height: m.paid > 0 ? `${Math.max(3, Math.round(m.paid / maxVal * BAR_H))}px` : 0,
                       transition:'height 0.4s ease', opacity:0.9 }} />
                 </div>
-                <div style={{ textAlign:'center', color:'#9fb0c6', fontSize:11, paddingTop:4 }}>{m.label}</div>
+                <div style={{ textAlign:'center', color:'#4A5A70', fontSize:11, paddingTop:4 }}>{m.label}</div>
               </div>
             ))}
           </div>
         </div>
         <div style={{ display:'flex', gap:16, marginTop:4 }}>
-          <div style={{ display:'flex', alignItems:'center', gap:5, fontSize:11, color:'#9fb0c6' }}>
+          <div style={{ display:'flex', alignItems:'center', gap:5, fontSize:11, color:'#4A5A70' }}>
             <div style={{ width:10, height:10, background:GOLD, borderRadius:2 }} /> Billed
           </div>
-          <div style={{ display:'flex', alignItems:'center', gap:5, fontSize:11, color:'#9fb0c6' }}>
-            <div style={{ width:10, height:10, background:'#4caf50', borderRadius:2 }} /> Paid
+          <div style={{ display:'flex', alignItems:'center', gap:5, fontSize:11, color:'#4A5A70' }}>
+            <div style={{ width:10, height:10, background:'#1B7F4B', borderRadius:2 }} /> Paid
           </div>
         </div>
       </div>
 
-      <div style={{ background:'#071827', borderRadius:8, padding:'16px', marginTop:14 }}>
-        <div style={{ color:'#7f98b0', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:12 }}>Upcoming Payments</div>
+      <div style={{ background:'#FFFFFF', borderRadius:8, padding:'16px', marginTop:14 }}>
+        <div style={{ color:'#5B6B82', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:12 }}>Upcoming Payments</div>
         {alerts.length === 0 ? (
-          <div style={{ color:'#7f98b0', fontSize:13 }}>No upcoming or overdue payment phases.</div>
+          <div style={{ color:'#5B6B82', fontSize:13 }}>No upcoming or overdue payment phases.</div>
         ) : alerts.map((a, idx) => {
           const isOverdue  = a.daysUntil < 0
           const isToday    = a.daysUntil === 0
-          const accent     = isOverdue ? '#e05252' : isToday ? '#e8a020' : GOLD
+          const accent     = isOverdue ? '#C62828' : isToday ? '#B85F00' : GOLD
           const badge      = isOverdue ? `${Math.abs(a.daysUntil)}d overdue` : isToday ? 'Due today' : `In ${a.daysUntil}d`
           const badgeBg    = isOverdue ? '#3d0a0a' : isToday ? '#2a1800' : '#1a1a00'
           return (
-            <div key={`${a.doc.id}-${a.phaseKey}-${idx}`} style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:10, padding:'10px 0', borderBottom:'1px solid rgba(255,255,255,0.04)' }}>
+            <div key={`${a.doc.id}-${a.phaseKey}-${idx}`} style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:10, padding:'10px 0', borderBottom:'1px solid #F3F6FB' }}>
               <div style={{ flex:'1 1 180px' }}>
-                <div style={{ fontWeight:700, color:'#fff', fontSize:14 }}>{a.doc.client || '(no client)'}</div>
-                <div style={{ color:'#9fb0c6', fontSize:12, marginTop:2 }}>{a.doc.doc_number} · {a.phaseLabel}</div>
+                <div style={{ fontWeight:700, color:'#0F1B2D', fontSize:14 }}>{a.doc.client || '(no client)'}</div>
+                <div style={{ color:'#4A5A70', fontSize:12, marginTop:2 }}>{a.doc.doc_number} · {a.phaseLabel}</div>
               </div>
               <div style={{ textAlign:'right', flex:'0 0 auto' }}>
                 <div style={{ color:accent, fontWeight:700, fontSize:16 }}>{formatCurrency(a.amount)}</div>
-                <div style={{ color:'#7f98b0', fontSize:11, marginTop:1 }}>{a.doc.scheduled_date}</div>
+                <div style={{ color:'#5B6B82', fontSize:11, marginTop:1 }}>{a.doc.scheduled_date}</div>
               </div>
               <div style={{ background:badgeBg, color:accent, border:`1px solid ${accent}`, borderRadius:10, padding:'2px 10px', fontSize:11, fontWeight:600, whiteSpace:'nowrap' }}>{badge}</div>
-              <button onClick={()=>onMarkPaid(a.doc, a.phaseKey)} style={{ background:'#0f2740', color:'#4caf50', border:'1px solid #4caf50', padding:'4px 12px', borderRadius:6, fontSize:12, cursor:'pointer', whiteSpace:'nowrap' }}>
+              <button onClick={()=>onMarkPaid(a.doc, a.phaseKey)} style={{ background:'#FFFFFF', color:'#1B7F4B', border:'1px solid #9BD3B5', padding:'4px 12px', borderRadius:6, fontSize:12, cursor:'pointer', whiteSpace:'nowrap' }}>
                 Mark Paid
               </button>
             </div>
@@ -4173,20 +4253,20 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
         })}
       </div>
 
-      <div style={{ background:'#071827', borderRadius:8, padding:'16px', marginTop:14 }}>
+      <div style={{ background:'#FFFFFF', borderRadius:8, padding:'16px', marginTop:14 }}>
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 }}>
-          <div style={{ color:'#7f98b0', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px' }}>Mileage Tracking</div>
+          <div style={{ color:'#5B6B82', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px' }}>Mileage Tracking</div>
           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-            <select value={mileYear} onChange={e=>setMileYear(Number(e.target.value))} style={{ background:'#0f2740', color:'#fff', border:'1px solid #334', padding:'4px 8px', borderRadius:6, fontSize:12 }}>
+            <select value={mileYear} onChange={e=>setMileYear(Number(e.target.value))} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'4px 8px', borderRadius:6, fontSize:12 }}>
               {[yr-1, yr, yr+1].map(y => <option key={y} value={y}>{y}</option>)}
             </select>
-            <button onClick={exportMileagePdf} disabled={yearTrips.length === 0} style={{ background:GOLD, color:NAVY, padding:'4px 14px', borderRadius:6, fontSize:12, fontWeight:700, cursor:'pointer' }}>
+            <button onClick={exportMileagePdf} disabled={yearTrips.length === 0} style={{ background:GOLD, color:'#FFFFFF', padding:'4px 14px', borderRadius:6, fontSize:12, fontWeight:700, cursor:'pointer' }}>
               Export PDF
             </button>
           </div>
         </div>
         {mileMonths.length === 0 ? (
-          <div style={{ color:'#7f98b0', fontSize:13 }}>No trips logged for {mileYear}.</div>
+          <div style={{ color:'#5B6B82', fontSize:13 }}>No trips logged for {mileYear}.</div>
         ) : (
           <>
             <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13, marginBottom:10 }}>
@@ -4203,23 +4283,23 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
                   const label = `${MONTH_NAMES[parseInt(m,10)-1]} ${y}`
                   const miles = mileByMonth[key]
                   return (
-                    <tr key={key} style={{ borderTop:'1px solid rgba(255,255,255,0.05)' }}>
-                      <td style={{ padding:'6px 8px', color:'#fff' }}>{label}</td>
+                    <tr key={key} style={{ borderTop:'1px solid #EDF1F7' }}>
+                      <td style={{ padding:'6px 8px', color:'#0F1B2D' }}>{label}</td>
                       <td style={{ padding:'6px 8px', color:GOLD, textAlign:'right' }}>{miles.toFixed(1)}</td>
-                      <td style={{ padding:'6px 8px', color:'#4caf50', textAlign:'right' }}>${(miles*0.70).toFixed(2)}</td>
+                      <td style={{ padding:'6px 8px', color:'#1B7F4B', textAlign:'right' }}>${(miles*0.70).toFixed(2)}</td>
                     </tr>
                   )
                 })}
               </tbody>
               <tfoot>
                 <tr style={{ borderTop:`2px solid ${GOLD}44` }}>
-                  <td style={{ padding:'6px 8px', color:'#9fb0c6', fontWeight:700 }}>Total {mileYear}</td>
+                  <td style={{ padding:'6px 8px', color:'#4A5A70', fontWeight:700 }}>Total {mileYear}</td>
                   <td style={{ padding:'6px 8px', color:GOLD, textAlign:'right', fontWeight:700 }}>{yearTotal.toFixed(1)}</td>
-                  <td style={{ padding:'6px 8px', color:'#4caf50', textAlign:'right', fontWeight:700 }}>${(yearTotal*0.70).toFixed(2)}</td>
+                  <td style={{ padding:'6px 8px', color:'#1B7F4B', textAlign:'right', fontWeight:700 }}>${(yearTotal*0.70).toFixed(2)}</td>
                 </tr>
               </tfoot>
             </table>
-            <div style={{ color:'#7f98b0', fontSize:11 }}>IRS standard rate: $0.70/mile &nbsp;·&nbsp; For Schedule C / Form 2106</div>
+            <div style={{ color:'#5B6B82', fontSize:11 }}>IRS standard rate: $0.70/mile &nbsp;·&nbsp; For Schedule C / Form 2106</div>
           </>
         )}
       </div>
@@ -4259,21 +4339,21 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
 
         const thS = { textAlign:'left',  padding:'8px 10px', color:GOLD, fontWeight:700, fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', borderBottom:`1px solid ${GOLD}33`, whiteSpace:'nowrap' }
         const thR = { ...thS, textAlign:'right' }
-        const tdS = (c='#e2e8f0') => ({ padding:'9px 10px', color:c, fontSize:13, borderBottom:'1px solid rgba(255,255,255,0.04)' })
-        const tdR = (c='#e2e8f0') => ({ ...tdS(c), textAlign:'right' })
+        const tdS = (c='#0F1B2D') => ({ padding:'9px 10px', color:c, fontSize:13, borderBottom:'1px solid #F3F6FB' })
+        const tdR = (c='#0F1B2D') => ({ ...tdS(c), textAlign:'right' })
 
         return (
-          <div style={{ background:'#071827', borderRadius:8, padding:16, marginTop:14 }}>
+          <div style={{ background:'#FFFFFF', borderRadius:8, padding:16, marginTop:14 }}>
             <div style={{ display:'flex', flexWrap:'wrap', justifyContent:'space-between', alignItems:'center', gap:10, marginBottom:14 }}>
-              <div style={{ color:'#7f98b0', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px' }}>Contractor Performance</div>
+              <div style={{ color:'#5B6B82', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px' }}>Contractor Performance</div>
               <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
                 <select value={reportMonth} onChange={e=>setReportMonth(Number(e.target.value))}
-                  style={{ background:'#0f2740', color:'#fff', border:'1px solid #334', padding:'4px 8px', borderRadius:6, fontSize:12 }}>
+                  style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'4px 8px', borderRadius:6, fontSize:12 }}>
                   <option value={0}>All Months</option>
                   {MONTH_LABELS.map((lbl, i) => <option key={i+1} value={i+1}>{lbl}</option>)}
                 </select>
                 <select value={reportYear} onChange={e=>setReportYear(Number(e.target.value))}
-                  style={{ background:'#0f2740', color:'#fff', border:'1px solid #334', padding:'4px 8px', borderRadius:6, fontSize:12 }}>
+                  style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'4px 8px', borderRadius:6, fontSize:12 }}>
                   {availableYears.map(y => <option key={y} value={y}>{y}</option>)}
                 </select>
               </div>
@@ -4293,29 +4373,29 @@ function DashboardPanel({ docs, alerts, onMarkPaid, onClose, user, accountId, us
                 <tbody>
                   {rows.map(r => (
                     <tr key={r.name}>
-                      <td style={tdS('#fff')}><strong>{r.name}</strong></td>
+                      <td style={tdS('#0F1B2D')}><strong>{r.name}</strong></td>
                       <td style={tdR(GOLD)}>{r.quotes}</td>
                       <td style={tdR(GOLD)}>{r.invoices}</td>
                       <td style={tdR()}>{formatCurrency(r.billed)}</td>
-                      <td style={tdR('#4caf50')}>{formatCurrency(r.paid)}</td>
-                      <td style={tdR(r.pending > 0 ? '#e8a020' : '#556a80')}>{formatCurrency(r.pending)}</td>
+                      <td style={tdR('#1B7F4B')}>{formatCurrency(r.paid)}</td>
+                      <td style={tdR(r.pending > 0 ? '#B85F00' : '#6B7A90')}>{formatCurrency(r.pending)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr style={{ borderTop:`2px solid ${GOLD}44` }}>
-                    <td style={{ ...tdS('#9fb0c6'), fontWeight:700 }}>Total</td>
+                    <td style={{ ...tdS('#4A5A70'), fontWeight:700 }}>Total</td>
                     <td style={{ ...tdR(GOLD), fontWeight:700 }}>{totals.quotes}</td>
                     <td style={{ ...tdR(GOLD), fontWeight:700 }}>{totals.invoices}</td>
                     <td style={{ ...tdR(), fontWeight:700 }}>{formatCurrency(totals.billed)}</td>
-                    <td style={{ ...tdR('#4caf50'), fontWeight:700 }}>{formatCurrency(totals.paid)}</td>
-                    <td style={{ ...tdR(totals.pending > 0 ? '#e8a020' : '#556a80'), fontWeight:700 }}>{formatCurrency(totals.pending)}</td>
+                    <td style={{ ...tdR('#1B7F4B'), fontWeight:700 }}>{formatCurrency(totals.paid)}</td>
+                    <td style={{ ...tdR(totals.pending > 0 ? '#B85F00' : '#6B7A90'), fontWeight:700 }}>{formatCurrency(totals.pending)}</td>
                   </tr>
                 </tfoot>
               </table>
             </div>
             {rows.every(r => r.quotes + r.invoices === 0) && (
-              <div style={{ color:'#7f98b0', fontSize:13, marginTop:8 }}>No documents found for this period.</div>
+              <div style={{ color:'#5B6B82', fontSize:13, marginTop:8 }}>No documents found for this period.</div>
             )}
           </div>
         )
@@ -4334,7 +4414,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
     })
   }
 
-  const TIP_STYLE = { background:'#041020', border:`1px solid ${GOLD}55`, borderRadius:6, padding:'8px 12px', marginBottom:12, fontSize:12, color:GOLD, lineHeight:1.65 }
+  const TIP_STYLE = { background:'#F3F6FB', border:`1px solid ${GOLD}55`, borderRadius:6, padding:'8px 12px', marginBottom:12, fontSize:12, color:GOLD, lineHeight:1.65 }
   const STEP_HEAD = { color:GOLD, fontWeight:700 }
 
   const sections = [
@@ -4644,13 +4724,13 @@ function HelpPanel({ onClose, userEmail = '' }) {
         <div>
           <div style={{ background:`${GOLD}18`, border:`1px solid ${GOLD}44`, borderRadius:8, padding:'12px 16px', marginBottom:14 }}>
             <div style={{ color:GOLD, fontWeight:700, fontSize:15, marginBottom:6 }}>FieldQuote Works as an App on Your Phone!</div>
-            <div style={{ color:'#c8d8e8', fontSize:13, lineHeight:1.65 }}>
+            <div style={{ color:'#1F2D42', fontSize:13, lineHeight:1.65 }}>
               You don't need the App Store or Google Play. Just visit <strong style={{ color:GOLD }}>fieldquotehq.com</strong> on your phone's browser and install it directly — it works exactly like a real app, with its own icon on your home screen.
             </div>
           </div>
 
-          <div style={{ background:'#071827', border:'1px solid #1e3a55', borderRadius:8, padding:'14px 16px', marginBottom:10 }}>
-            <div style={{ color:'#fff', fontWeight:700, fontSize:13, marginBottom:12, display:'flex', alignItems:'center', gap:8 }}>
+          <div style={{ background:'#FFFFFF', border:'1px solid #D5DEEA', borderRadius:8, padding:'14px 16px', marginBottom:10 }}>
+            <div style={{ color:'#0F1B2D', fontWeight:700, fontSize:13, marginBottom:12, display:'flex', alignItems:'center', gap:8 }}>
               <span style={{ fontSize:18 }}>🍎</span> iPhone — use Safari
             </div>
             {[
@@ -4660,15 +4740,15 @@ function HelpPanel({ onClose, userEmail = '' }) {
               'Tap "Add" in the top-right corner — done!',
             ].map((t, i) => (
               <div key={i} style={{ display:'flex', gap:10, marginBottom:8, alignItems:'flex-start' }}>
-                <span style={{ background:GOLD, color:NAVY, borderRadius:'50%', width:20, height:20, minWidth:20, display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:700, marginTop:1 }}>{i + 1}</span>
-                <span style={{ color:'#c8d8e8', fontSize:13, lineHeight:1.6 }}>{t}</span>
+                <span style={{ background:GOLD, color:'#FFFFFF', borderRadius:'50%', width:20, height:20, minWidth:20, display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:700, marginTop:1 }}>{i + 1}</span>
+                <span style={{ color:'#1F2D42', fontSize:13, lineHeight:1.6 }}>{t}</span>
               </div>
             ))}
-            <div style={{ marginTop:6, paddingLeft:30, fontSize:11, color:'#7f98b0' }}>⚠️ Must use Safari — Chrome and Firefox on iPhone don't support this.</div>
+            <div style={{ marginTop:6, paddingLeft:30, fontSize:11, color:'#5B6B82' }}>⚠️ Must use Safari — Chrome and Firefox on iPhone don't support this.</div>
           </div>
 
-          <div style={{ background:'#071827', border:'1px solid #1e3a55', borderRadius:8, padding:'14px 16px', marginBottom:14 }}>
-            <div style={{ color:'#fff', fontWeight:700, fontSize:13, marginBottom:12, display:'flex', alignItems:'center', gap:8 }}>
+          <div style={{ background:'#FFFFFF', border:'1px solid #D5DEEA', borderRadius:8, padding:'14px 16px', marginBottom:14 }}>
+            <div style={{ color:'#0F1B2D', fontWeight:700, fontSize:13, marginBottom:12, display:'flex', alignItems:'center', gap:8 }}>
               <span style={{ fontSize:18 }}>🤖</span> Android — use Chrome
             </div>
             {[
@@ -4678,18 +4758,18 @@ function HelpPanel({ onClose, userEmail = '' }) {
               'Tap "Install" to confirm — done!',
             ].map((t, i) => (
               <div key={i} style={{ display:'flex', gap:10, marginBottom:8, alignItems:'flex-start' }}>
-                <span style={{ background:GOLD, color:NAVY, borderRadius:'50%', width:20, height:20, minWidth:20, display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:700, marginTop:1 }}>{i + 1}</span>
-                <span style={{ color:'#c8d8e8', fontSize:13, lineHeight:1.6 }}>{t}</span>
+                <span style={{ background:GOLD, color:'#FFFFFF', borderRadius:'50%', width:20, height:20, minWidth:20, display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:700, marginTop:1 }}>{i + 1}</span>
+                <span style={{ color:'#1F2D42', fontSize:13, lineHeight:1.6 }}>{t}</span>
               </div>
             ))}
-            <div style={{ marginTop:6, paddingLeft:30, fontSize:11, color:'#7f98b0' }}>Also works with Samsung Internet and most other Android browsers.</div>
+            <div style={{ marginTop:6, paddingLeft:30, fontSize:11, color:'#5B6B82' }}>Also works with Samsung Internet and most other Android browsers.</div>
           </div>
 
-          <div style={{ background:'#071827', border:'1px solid #2a3f52', borderRadius:6, padding:'10px 14px', fontSize:12, color:'#7f98b0', lineHeight:1.7, marginBottom:10 }}>
-            <strong style={{ color:'#9fb0c6' }}>🔄 Already installed and see a generic icon?</strong> Delete the old icon from your home screen first (press and hold the icon → <em>Remove App</em>), then repeat the install steps above. This refreshes the icon to the correct FieldQuote logo.
+          <div style={{ background:'#FFFFFF', border:'1px solid #D5DEEA', borderRadius:6, padding:'10px 14px', fontSize:12, color:'#5B6B82', lineHeight:1.7, marginBottom:10 }}>
+            <strong style={{ color:'#4A5A70' }}>🔄 Already installed and see a generic icon?</strong> Delete the old icon from your home screen first (press and hold the icon → <em>Remove App</em>), then repeat the install steps above. This refreshes the icon to the correct FieldQuote logo.
           </div>
 
-          <div style={{ background:'#041020', border:`1px solid ${GOLD}55`, borderRadius:6, padding:'10px 14px', fontSize:12, color:'#c8d8e8', lineHeight:1.7 }}>
+          <div style={{ background:'#F3F6FB', border:`1px solid ${GOLD}55`, borderRadius:6, padding:'10px 14px', fontSize:12, color:'#1F2D42', lineHeight:1.7 }}>
             ✅ <strong style={{ color:GOLD }}>After install:</strong> Tap the FieldQuote icon on your home screen to launch full-screen — no browser bar, no distractions. Works for the account owner <em>and</em> every team member. The app always updates automatically — no downloads or app store visits needed.
           </div>
         </div>
@@ -4711,7 +4791,7 @@ function HelpPanel({ onClose, userEmail = '' }) {
   ]
 
   return (
-    <div style={{ marginTop:20, background:'#041827', borderRadius:10, padding:16 }}>
+    <div style={{ marginTop:20, background:'#F3F6FB', borderRadius:10, padding:16 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 }}>
         <h4 style={{ color:GOLD, margin:0 }}>Help &amp; Tutorial</h4>
         <div style={{ display:'flex', gap:8, alignItems:'center' }}>
@@ -4724,27 +4804,27 @@ function HelpPanel({ onClose, userEmail = '' }) {
               )
               window.location.href = 'mailto:support@fieldquotehq.com?subject=FieldQuote%20Bug%20Report&body=' + body
             }}
-            style={{ background:GOLD, color:NAVY, border:'none', padding:'5px 12px', borderRadius:6, cursor:'pointer', fontSize:12, fontWeight:700 }}
+            style={{ background:GOLD, color:'#FFFFFF', border:'none', padding:'5px 12px', borderRadius:6, cursor:'pointer', fontSize:12, fontWeight:700 }}
           >
             Report a Problem
           </button>
-          <button onClick={onClose} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+          <button onClick={onClose} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
         </div>
       </div>
 
-      <div style={{ background:'#071827', border:'1px solid #1e3a55', borderRadius:8, padding:'10px 14px', marginBottom:16, display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:8 }}>
+      <div style={{ background:'#FFFFFF', border:'1px solid #D5DEEA', borderRadius:8, padding:'10px 14px', marginBottom:16, display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:8 }}>
         <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-          <span style={{ color:'#7f98b0', fontSize:12 }}>Support:</span>
+          <span style={{ color:'#5B6B82', fontSize:12 }}>Support:</span>
           <a href='mailto:support@fieldquotehq.com' style={{ color:GOLD, fontSize:12, textDecoration:'none', fontWeight:600 }}>support@fieldquotehq.com</a>
         </div>
-        <span style={{ color:'#7f98b0', fontSize:11 }}>We typically respond within 24 hours</span>
+        <span style={{ color:'#5B6B82', fontSize:11 }}>We typically respond within 24 hours</span>
       </div>
 
       {/* What's New card */}
-      <div style={{ background:'#071827', borderRadius:10, border:`1px solid ${GOLD}55`, marginBottom:18, overflow:'hidden' }}>
+      <div style={{ background:'#FFFFFF', borderRadius:10, border:`1px solid ${GOLD}55`, marginBottom:18, overflow:'hidden' }}>
         <div style={{ background:`${GOLD}18`, borderBottom:`1px solid ${GOLD}33`, padding:'10px 16px', display:'flex', alignItems:'center', gap:10 }}>
-          <span style={{ background:GOLD, color:NAVY, fontSize:10, fontWeight:900, letterSpacing:'0.9px', padding:'3px 9px', borderRadius:20, textTransform:'uppercase', flexShrink:0 }}>What's New</span>
-          <span style={{ color:'#7f98b0', fontSize:12 }}>Latest features added to FieldQuote</span>
+          <span style={{ background:GOLD, color:'#FFFFFF', fontSize:10, fontWeight:900, letterSpacing:'0.9px', padding:'3px 9px', borderRadius:20, textTransform:'uppercase', flexShrink:0 }}>What's New</span>
+          <span style={{ color:'#5B6B82', fontSize:12 }}>Latest features added to FieldQuote</span>
         </div>
         <div style={{ padding:'14px 16px', display:'flex', flexDirection:'column', gap:12 }}>
           {WHATS_NEW.map((item, i) => (
@@ -4752,35 +4832,35 @@ function HelpPanel({ onClose, userEmail = '' }) {
               <span style={{ fontSize:20, lineHeight:1, flexShrink:0, marginTop:1 }}>{item.icon}</span>
               <div>
                 <div style={{ color:GOLD, fontWeight:700, fontSize:13, marginBottom:2 }}>{item.title}</div>
-                <div style={{ color:'#9fb0c6', fontSize:12, lineHeight:1.6 }}>{item.desc}</div>
+                <div style={{ color:'#4A5A70', fontSize:12, lineHeight:1.6 }}>{item.desc}</div>
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      <p style={{ color:'#7f98b0', margin:'0 0 12px', fontSize:13 }}>
+      <p style={{ color:'#5B6B82', margin:'0 0 12px', fontSize:13 }}>
         Start with section <strong style={{color:GOLD}}>1 — Complete Workflow</strong> if you're new. Tap any section to expand it.
       </p>
       <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
         {sections.map((s, i) => {
           const isOpen = openSections.has(i)
           return (
-            <div key={i} style={{ background:'#071827', borderRadius:8, overflow:'hidden', border:`1px solid ${isOpen ? GOLD+'44' : 'transparent'}` }}>
+            <div key={i} style={{ background:'#FFFFFF', borderRadius:8, overflow:'hidden', border:`1px solid ${isOpen ? GOLD+'44' : 'transparent'}` }}>
               <button onClick={()=>toggle(i)} style={{ width:'100%', display:'flex', alignItems:'center', gap:12, padding:'12px 16px', background:'transparent', border:'none', cursor:'pointer', textAlign:'left' }}>
-                <span style={{ background: isOpen ? GOLD : 'transparent', color: isOpen ? NAVY : GOLD, fontWeight:700, fontSize:12, width:24, height:24, borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, border:`1px solid ${GOLD}`, transition:'all 0.15s' }}>{i + 1}</span>
+                <span style={{ background: isOpen ? GOLD : 'transparent', color: isOpen ? '#FFFFFF' : GOLD, fontWeight:700, fontSize:12, width:24, height:24, borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, border:'1px solid #D5DEEA', transition:'all 0.15s' }}>{i + 1}</span>
                 <span style={{ color: isOpen ? GOLD : '#d0dce8', fontWeight:600, fontSize:14, flex:1 }}>{s.icon ? s.icon + ' ' : ''}{s.title}</span>
-                <span style={{ color:'#7f98b0', fontSize:12, userSelect:'none' }}>{isOpen ? '▲' : '▼'}</span>
+                <span style={{ color:'#5B6B82', fontSize:12, userSelect:'none' }}>{isOpen ? '▲' : '▼'}</span>
               </button>
               {isOpen && (
                 <div style={{ padding:'0 18px 18px 52px' }}>
                   {s.body ? s.body : (
                     <>
-                      <p style={{ color:'#9fb0c6', margin:'0 0 12px', fontSize:13, lineHeight:1.6 }}>{s.desc}</p>
+                      <p style={{ color:'#4A5A70', margin:'0 0 12px', fontSize:13, lineHeight:1.6 }}>{s.desc}</p>
                       {s.tip && <div style={TIP_STYLE}>💡 {s.tip}</div>}
                       <ol style={{ margin:0, padding:'0 0 0 20px' }}>
                         {s.steps.map((step, j) => (
-                          <li key={j} style={{ color:'#c8d8e8', fontSize:13, lineHeight:1.9, paddingLeft:4 }}>{step}</li>
+                          <li key={j} style={{ color:'#1F2D42', fontSize:13, lineHeight:1.9, paddingLeft:4 }}>{step}</li>
                         ))}
                       </ol>
                     </>
@@ -4816,19 +4896,19 @@ function ClientsPanel({ docs, onOpen, onClose }) {
   if (selected) {
     const clientDocs = [...selected.docs].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     return (
-      <div style={{ marginTop:20, background:'#041827', borderRadius:10, padding:16 }}>
+      <div style={{ marginTop:20, background:'#F3F6FB', borderRadius:10, padding:16 }}>
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
-          <button onClick={()=>setSelected(null)} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 12px', borderRadius:6, cursor:'pointer' }}>← All Clients</button>
-          <button onClick={onClose} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+          <button onClick={()=>setSelected(null)} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 12px', borderRadius:6, cursor:'pointer' }}>← All Clients</button>
+          <button onClick={onClose} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
         </div>
         <h4 style={{ color:GOLD, margin:'0 0 6px' }}>{selected.name}</h4>
-        <div style={{ display:'flex', gap:20, marginBottom:14, color:'#9fb0c6', fontSize:13, flexWrap:'wrap' }}>
+        <div style={{ display:'flex', gap:20, marginBottom:14, color:'#4A5A70', fontSize:13, flexWrap:'wrap' }}>
           <span>{selected.quotes} quote{selected.quotes !== 1 ? 's' : ''}</span>
           <span>{selected.invoices} invoice{selected.invoices !== 1 ? 's' : ''}</span>
           <span>Billed: <strong style={{ color:GOLD }}>{formatCurrency(selected.billed)}</strong></span>
-          <span>Paid: <strong style={{ color:'#4caf50' }}>{formatCurrency(selected.paid)}</strong></span>
+          <span>Paid: <strong style={{ color:'#1B7F4B' }}>{formatCurrency(selected.paid)}</strong></span>
         </div>
-        <div style={{ background:'#071827', borderRadius:6, overflowX:'auto' }}>
+        <div style={{ background:'#FFFFFF', borderRadius:6, overflowX:'auto' }}>
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr>
@@ -4839,20 +4919,20 @@ function ClientsPanel({ docs, onOpen, onClose }) {
             </thead>
             <tbody>
               {clientDocs.map(doc => (
-                <tr key={doc.id} style={{ borderTop:'1px solid rgba(255,255,255,0.05)' }}>
-                  <td style={{ padding:'10px', color:'#fff', fontWeight:600 }}>{doc.doc_number || '—'}</td>
-                  <td style={{ padding:'10px', color:'#9fb0c6', textTransform:'capitalize' }}>{doc.doc_type || 'quote'}</td>
+                <tr key={doc.id} style={{ borderTop:'1px solid #EDF1F7' }}>
+                  <td style={{ padding:'10px', color:'#0F1B2D', fontWeight:600 }}>{doc.doc_number || '—'}</td>
+                  <td style={{ padding:'10px', color:'#4A5A70', textTransform:'capitalize' }}>{doc.doc_type || 'quote'}</td>
                   <td style={{ padding:'10px', color:GOLD }}>{doc.total != null ? formatCurrency(doc.total) : '—'}</td>
                   <td style={{ padding:'10px' }}>
                     <span style={{ padding:'2px 8px', borderRadius:10, fontSize:11,
-                      background: doc.status==='paid' ? '#1a3d1a' : doc.status==='approved' ? '#1a2d3d' : doc.status==='sent' ? '#2a2010' : '#1a1a2d',
-                      color: doc.status==='paid' ? '#4caf50' : doc.status==='approved' ? '#7ab3e0' : doc.status==='sent' ? GOLD : '#9fb0c6' }}>
+                      background: doc.status==='paid' ? '#E6F6EE' : doc.status==='approved' ? '#EAF1FE' : doc.status==='sent' ? '#FFF6EA' : '#EEF2F8',
+                      color: doc.status==='paid' ? '#1B7F4B' : doc.status==='approved' ? '#1D5FD6' : doc.status==='sent' ? GOLD : '#4A5A70' }}>
                       {doc.status || 'draft'}
                     </span>
                   </td>
-                  <td style={{ padding:'10px', color:'#7f98b0', fontSize:12 }}>{doc.created_at ? new Date(doc.created_at).toLocaleDateString() : '—'}</td>
+                  <td style={{ padding:'10px', color:'#5B6B82', fontSize:12 }}>{doc.created_at ? new Date(doc.created_at).toLocaleDateString() : '—'}</td>
                   <td style={{ padding:'10px' }}>
-                    <button type='button' onClick={()=>onOpen(doc)} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'5px 10px', borderRadius:6, fontSize:12, cursor:'pointer' }}>Open</button>
+                    <button type='button' onClick={()=>onOpen(doc)} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'5px 10px', borderRadius:6, fontSize:12, cursor:'pointer' }}>Open</button>
                   </td>
                 </tr>
               ))}
@@ -4864,15 +4944,15 @@ function ClientsPanel({ docs, onOpen, onClose }) {
   }
 
   return (
-    <div style={{ marginTop:20, background:'#041827', borderRadius:10, padding:16 }}>
+    <div style={{ marginTop:20, background:'#F3F6FB', borderRadius:10, padding:16 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
         <h4 style={{ color:GOLD, margin:0 }}>Clients</h4>
-        <button onClick={onClose} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+        <button onClick={onClose} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
       </div>
       {clients.length === 0 ? (
-        <div style={{ color:'#7f98b0', padding:'8px 0' }}>No clients yet — save some documents first.</div>
+        <div style={{ color:'#5B6B82', padding:'8px 0' }}>No clients yet — save some documents first.</div>
       ) : (
-        <div style={{ background:'#071827', borderRadius:6, overflowX:'auto' }}>
+        <div style={{ background:'#FFFFFF', borderRadius:6, overflowX:'auto' }}>
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr>
@@ -4883,13 +4963,13 @@ function ClientsPanel({ docs, onOpen, onClose }) {
             </thead>
             <tbody>
               {clients.map(c => (
-                <tr key={c.name} onClick={()=>setSelected(c)} style={{ borderTop:'1px solid rgba(255,255,255,0.05)', cursor:'pointer' }}>
-                  <td style={{ padding:'10px', color:'#fff', fontWeight:600 }}>{c.name}</td>
-                  <td style={{ padding:'10px', color:'#9fb0c6' }}>{c.quotes}</td>
-                  <td style={{ padding:'10px', color:'#9fb0c6' }}>{c.invoices}</td>
+                <tr key={c.name} onClick={()=>setSelected(c)} style={{ borderTop:'1px solid #EDF1F7', cursor:'pointer' }}>
+                  <td style={{ padding:'10px', color:'#0F1B2D', fontWeight:600 }}>{c.name}</td>
+                  <td style={{ padding:'10px', color:'#4A5A70' }}>{c.quotes}</td>
+                  <td style={{ padding:'10px', color:'#4A5A70' }}>{c.invoices}</td>
                   <td style={{ padding:'10px', color:GOLD, textAlign:'right' }}>{formatCurrency(c.billed)}</td>
-                  <td style={{ padding:'10px', color:'#4caf50', textAlign:'right' }}>{formatCurrency(c.paid)}</td>
-                  <td style={{ padding:'10px', color:'#7f98b0', fontSize:12, textAlign:'right' }}>View →</td>
+                  <td style={{ padding:'10px', color:'#1B7F4B', textAlign:'right' }}>{formatCurrency(c.paid)}</td>
+                  <td style={{ padding:'10px', color:'#5B6B82', fontSize:12, textAlign:'right' }}>View →</td>
                 </tr>
               ))}
             </tbody>
@@ -4951,20 +5031,20 @@ function ScheduleCalendar({ user, accountId, isAdmin, onClose }) {
   const selectedDocs = selectedDay ? (byDate[dateKey(selectedDay)] || []) : []
 
   return (
-    <div style={{ marginTop:20, background:'#041827', borderRadius:10, padding:16 }}>
+    <div style={{ marginTop:20, background:'#F3F6FB', borderRadius:10, padding:16 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 }}>
-        <h4 style={{ color:GOLD, margin:0 }}>Schedule{loading ? <span style={{ color:'#7f98b0', fontSize:12, fontWeight:400, marginLeft:10 }}>Loading…</span> : null}</h4>
+        <h4 style={{ color:GOLD, margin:0 }}>Schedule{loading ? <span style={{ color:'#5B6B82', fontSize:12, fontWeight:400, marginLeft:10 }}>Loading…</span> : null}</h4>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-          <button onClick={prevMonth} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:16 }}>‹</button>
+          <button onClick={prevMonth} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:16 }}>‹</button>
           <span style={{ color:GOLD, fontWeight:700, fontSize:15, minWidth:160, textAlign:'center' }}>{monthLabel}</span>
-          <button onClick={nextMonth} style={{ background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:16 }}>›</button>
+          <button onClick={nextMonth} style={{ background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', padding:'4px 12px', borderRadius:6, cursor:'pointer', fontSize:16 }}>›</button>
         </div>
-        <button onClick={onClose} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+        <button onClick={onClose} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
       </div>
 
       <div style={{ display:'grid', gridTemplateColumns:'repeat(7, 1fr)', gap:2, marginBottom:4 }}>
         {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
-          <div key={d} style={{ textAlign:'center', color:'#7f98b0', fontSize:11, fontWeight:600, padding:'4px 0' }}>{d}</div>
+          <div key={d} style={{ textAlign:'center', color:'#5B6B82', fontSize:11, fontWeight:600, padding:'4px 0' }}>{d}</div>
         ))}
       </div>
 
@@ -4977,15 +5057,15 @@ function ScheduleCalendar({ user, accountId, isAdmin, onClose }) {
           const isSelected = selectedDay === day
           return (
             <div key={key} onClick={() => setSelectedDay(isSelected ? null : day)} style={{
-              minHeight:64, background: isSelected ? '#0f2740' : isToday ? '#0a2235' : '#081520',
-              border: isSelected ? `1px solid ${GOLD}` : isToday ? '1px solid #1a4060' : '1px solid #0d1e2e',
+              minHeight:64, background: isSelected ? '#FFFFFF' : isToday ? '#0a2235' : '#081520',
+              border: isSelected ? '1px solid #D5DEEA' : isToday ? '1px solid #1a4060' : '1px solid #0d1e2e',
               borderRadius:6, padding:'4px 6px', cursor:'pointer'
             }}>
-              <div style={{ fontSize:11, color: isToday ? GOLD : '#9fb0c6', fontWeight: isToday ? 700 : 400, marginBottom:2 }}>{day}</div>
+              <div style={{ fontSize:11, color: isToday ? GOLD : '#4A5A70', fontWeight: isToday ? 700 : 400, marginBottom:2 }}>{day}</div>
               {dayDocs.length > 0 && (
                 <div style={{ display:'flex', gap:3, marginBottom:3, flexWrap:'wrap' }}>
                   {dayDocs.map(doc => (
-                    <div key={doc.id} style={{ width:6, height:6, borderRadius:'50%', background: doc.doc_type==='invoice' ? '#7ab3e0' : GOLD, flexShrink:0 }} />
+                    <div key={doc.id} style={{ width:6, height:6, borderRadius:'50%', background: doc.doc_type==='invoice' ? '#6B3FD1' : GOLD, flexShrink:0 }} />
                   ))}
                 </div>
               )}
@@ -4993,34 +5073,34 @@ function ScheduleCalendar({ user, accountId, isAdmin, onClose }) {
                 <div key={doc.id} style={{
                   fontSize:10, padding:'2px 4px', borderRadius:3, marginBottom:2,
                   background: doc.doc_type==='invoice' ? '#1a3860' : '#2a1a10',
-                  color: doc.doc_type==='invoice' ? '#7ab3e0' : GOLD,
+                  color: doc.doc_type==='invoice' ? '#1D5FD6' : GOLD,
                   overflow:'hidden', whiteSpace:'nowrap', textOverflow:'ellipsis'
                 }}>
                   {doc.doc_number}{doc.client ? ` · ${doc.client}` : ''}
                 </div>
               ))}
-              {dayDocs.length > 3 ? <div style={{ fontSize:10, color:'#7f98b0' }}>+{dayDocs.length-3} more</div> : null}
+              {dayDocs.length > 3 ? <div style={{ fontSize:10, color:'#5B6B82' }}>+{dayDocs.length-3} more</div> : null}
             </div>
           )
         })}
       </div>
 
       {selectedDay ? (
-        <div style={{ marginTop:14, background:'#071827', borderRadius:8, padding:14 }}>
+        <div style={{ marginTop:14, background:'#FFFFFF', borderRadius:8, padding:14 }}>
           <div style={{ color:GOLD, fontWeight:700, marginBottom:10 }}>
             {new Date(year, month, selectedDay).toLocaleDateString('default', { weekday:'long', month:'long', day:'numeric', year:'numeric' })}
           </div>
           {selectedDocs.length === 0 ? (
-            <div style={{ color:'#7f98b0' }}>No jobs scheduled this day</div>
+            <div style={{ color:'#5B6B82' }}>No jobs scheduled this day</div>
           ) : selectedDocs.map(doc => (
-            <div key={doc.id} style={{ background:'#0a1e32', borderRadius:6, padding:'10px 14px', marginBottom:8, borderLeft:`3px solid ${doc.doc_type==='invoice' ? '#7ab3e0' : GOLD}` }}>
+            <div key={doc.id} style={{ background:'#FFFFFF', borderRadius:6, padding:'10px 14px', marginBottom:8, borderLeft:`3px solid ${doc.doc_type==='invoice' ? '#6B3FD1' : GOLD}` }}>
               <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-                <div style={{ fontWeight:700, color:'#fff' }}>{doc.doc_number}</div>
+                <div style={{ fontWeight:700, color:'#0F1B2D' }}>{doc.doc_number}</div>
                 <div style={{ color:GOLD, fontWeight:700 }}>{doc.total != null ? formatCurrency(doc.total) : '—'}</div>
               </div>
-              {doc.client ? <div style={{ color:'#9fb0c6', marginTop:3 }}>{doc.client}</div> : null}
-              {doc.address ? <div style={{ color:'#7f98b0', fontSize:12, marginTop:2 }}>{doc.address}</div> : null}
-              <div style={{ color:'#7f98b0', fontSize:11, marginTop:4, textTransform:'capitalize' }}>{doc.doc_type} · {doc.status || 'draft'}</div>
+              {doc.client ? <div style={{ color:'#4A5A70', marginTop:3 }}>{doc.client}</div> : null}
+              {doc.address ? <div style={{ color:'#5B6B82', fontSize:12, marginTop:2 }}>{doc.address}</div> : null}
+              <div style={{ color:'#5B6B82', fontSize:11, marginTop:4, textTransform:'capitalize' }}>{doc.doc_type} · {doc.status || 'draft'}</div>
             </div>
           ))}
         </div>
@@ -5082,19 +5162,19 @@ function JoinPage({ token, user, authLoading }) {
     setDone(true)
   }
 
-  const wrapStyle = { minHeight:'100vh', background:NAVY, color:'#fff', display:'flex', alignItems:'center', justifyContent:'center', padding:20 }
-  const cardStyle = { background:'#041827', borderRadius:12, padding:32, maxWidth:420, width:'100%' }
+  const wrapStyle = { minHeight:'100vh', background:'#F5F8FC', color:'#0F1B2D', display:'flex', alignItems:'center', justifyContent:'center', padding:20 }
+  const cardStyle = { background:'#F3F6FB', borderRadius:12, padding:32, maxWidth:420, width:'100%' }
 
-  if (infoLoading) return <div style={wrapStyle}><div style={cardStyle}><div style={{ color:'#9fb0c6' }}>Loading invite…</div></div></div>
-  if (infoError) return <div style={wrapStyle}><div style={cardStyle}><div style={{ color:'#e05252', marginBottom:8 }}>Invite not found or expired.</div><div style={{ color:'#7f98b0', fontSize:13 }}>{infoError}</div></div></div>
+  if (infoLoading) return <div style={wrapStyle}><div style={cardStyle}><div style={{ color:'#4A5A70' }}>Loading invite…</div></div></div>
+  if (infoError) return <div style={wrapStyle}><div style={cardStyle}><div style={{ color:'#C62828', marginBottom:8 }}>Invite not found or expired.</div><div style={{ color:'#5B6B82', fontSize:13 }}>{infoError}</div></div></div>
 
   if (done) {
     return (
       <div style={wrapStyle}>
         <div style={cardStyle}>
           <div style={{ color:GOLD, fontWeight:700, fontSize:20, marginBottom:12 }}>You're in!</div>
-          <div style={{ color:'#9fb0c6', marginBottom:20 }}>You've joined <strong style={{ color:'#fff' }}>{info.company}</strong> as a team member.</div>
-          <button onClick={() => window.location.href = '/app'} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:NAVY, border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
+          <div style={{ color:'#4A5A70', marginBottom:20 }}>You've joined <strong style={{ color:'#0F1B2D' }}>{info.company}</strong> as a team member.</div>
+          <button onClick={() => window.location.href = '/app'} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
             Open FieldQuote
           </button>
         </div>
@@ -5107,7 +5187,7 @@ function JoinPage({ token, user, authLoading }) {
       <div style={wrapStyle}>
         <div style={cardStyle}>
           <div style={{ color:GOLD, fontWeight:700, fontSize:18, marginBottom:10 }}>Invite Already Used</div>
-          <div style={{ color:'#9fb0c6' }}>This invite has already been accepted. <a href='/' style={{ color:GOLD }}>Go to FieldQuote</a></div>
+          <div style={{ color:'#4A5A70' }}>This invite has already been accepted. <a href='/' style={{ color:GOLD }}>Go to FieldQuote</a></div>
         </div>
       </div>
     )
@@ -5117,37 +5197,37 @@ function JoinPage({ token, user, authLoading }) {
     <div style={wrapStyle}>
       <div style={cardStyle}>
         <div style={{ color:GOLD, fontWeight:700, fontSize:20, marginBottom:6 }}>Team Invite</div>
-        <div style={{ color:'#9fb0c6', marginBottom:20, fontSize:14 }}>
-          You've been invited to join <strong style={{ color:'#fff' }}>{info.company}</strong> on FieldQuote.
+        <div style={{ color:'#4A5A70', marginBottom:20, fontSize:14 }}>
+          You've been invited to join <strong style={{ color:'#0F1B2D' }}>{info.company}</strong> on FieldQuote.
         </div>
 
         {authLoading || (user && accepting) ? (
-          <div style={{ color:'#9fb0c6', fontSize:13, textAlign:'center', padding:'12px 0' }}>
+          <div style={{ color:'#4A5A70', fontSize:13, textAlign:'center', padding:'12px 0' }}>
             {accepting ? `Joining ${info?.company || 'team'}…` : 'Loading…'}
           </div>
         ) : user ? (
           <div>
-            <div style={{ color:'#9fb0c6', fontSize:13, marginBottom:14 }}>
-              Signed in as <strong style={{ color:'#fff' }}>{user.email}</strong>
+            <div style={{ color:'#4A5A70', fontSize:13, marginBottom:14 }}>
+              Signed in as <strong style={{ color:'#0F1B2D' }}>{user.email}</strong>
             </div>
-            {authMsg && <div style={{ color:'#e05252', fontSize:13, marginBottom:10 }}>{authMsg}</div>}
+            {authMsg && <div style={{ color:'#C62828', fontSize:13, marginBottom:10 }}>{authMsg}</div>}
             {!accepting && (
-              <button onClick={handleAccept} disabled={accepting} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:NAVY, border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
+              <button onClick={handleAccept} disabled={accepting} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
                 {`Accept Invite & Join ${info.company}`}
               </button>
             )}
           </div>
         ) : (
           <div>
-            <div style={{ color:'#9fb0c6', fontSize:13, marginBottom:14 }}>Sign in or create an account to accept this invite.</div>
+            <div style={{ color:'#4A5A70', fontSize:13, marginBottom:14 }}>Sign in or create an account to accept this invite.</div>
             <div style={{ marginBottom:12 }}>
-              <input value={email} onChange={e=>setEmail(e.target.value)} placeholder='Email' type='email' style={{ width:'100%', padding:'9px 12px', borderRadius:6, border:'1px solid #223', background:'#0a1e32', color:'#fff', boxSizing:'border-box', fontSize:14, marginBottom:8 }} />
-              <input value={password} onChange={e=>setPassword(e.target.value)} placeholder='Password' type='password' style={{ width:'100%', padding:'9px 12px', borderRadius:6, border:'1px solid #223', background:'#0a1e32', color:'#fff', boxSizing:'border-box', fontSize:14 }} />
+              <input value={email} onChange={e=>setEmail(e.target.value)} placeholder='Email' type='email' style={{ width:'100%', padding:'9px 12px', borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#0F1B2D', boxSizing:'border-box', fontSize:14, marginBottom:8 }} />
+              <input value={password} onChange={e=>setPassword(e.target.value)} placeholder='Password' type='password' style={{ width:'100%', padding:'9px 12px', borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#0F1B2D', boxSizing:'border-box', fontSize:14 }} />
             </div>
-            {authMsg && <div style={{ color: authMsg.startsWith('Check') ? '#4caf50' : '#e05252', fontSize:13, marginBottom:10 }}>{authMsg}</div>}
+            {authMsg && <div style={{ color: authMsg.startsWith('Check') ? '#1B7F4B' : '#C62828', fontSize:13, marginBottom:10 }}>{authMsg}</div>}
             <div style={{ display:'flex', gap:8 }}>
-              <button onClick={()=>handleAuth(false)} style={{ flex:1, padding:'10px 0', borderRadius:6, background:GOLD, color:NAVY, border:'none', fontWeight:700, cursor:'pointer' }}>Sign In</button>
-              <button onClick={()=>handleAuth(true)} style={{ flex:1, padding:'10px 0', borderRadius:6, background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, fontWeight:700, cursor:'pointer' }}>Sign Up</button>
+              <button onClick={()=>handleAuth(false)} style={{ flex:1, padding:'10px 0', borderRadius:6, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, cursor:'pointer' }}>Sign In</button>
+              <button onClick={()=>handleAuth(true)} style={{ flex:1, padding:'10px 0', borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', fontWeight:700, cursor:'pointer' }}>Sign Up</button>
             </div>
           </div>
         )}
@@ -5256,8 +5336,8 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
     setMsg(err || 'Settings saved.')
   }
 
-  const fieldStyle = { width:'100%', padding:'9px 12px', borderRadius:6, border:'1px solid #223', background:'#0a1e32', color:'#fff', boxSizing:'border-box', fontSize:14 }
-  const labelStyle = { display:'block', marginBottom:6, color:'#9fb0c6', fontSize:13 }
+  const fieldStyle = { width:'100%', padding:'9px 12px', borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#0F1B2D', boxSizing:'border-box', fontSize:14 }
+  const labelStyle = { display:'block', marginBottom:6, color:'#4A5A70', fontSize:13 }
 
   const status = subscription?.status
   const isActive   = status === 'active'
@@ -5265,17 +5345,17 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
   const isPastDue  = status === 'past_due'
   const isCanceled = status === 'canceled'
 
-  const statusBadge = isActive   ? { label:'Active',       bg:'#1a3d1a', color:'#4caf50' }
+  const statusBadge = isActive   ? { label:'Active',       bg:'#1a3d1a', color:'#1B7F4B' }
                     : isTrialing  ? { label:'Free Trial',   bg:'#1a2a10', color:'#a0cc60' }
-                    : isPastDue   ? { label:'Past Due',     bg:'#3d1a0a', color:'#e87040' }
-                    : isCanceled  ? { label:'Canceled',     bg:'#2a0a0a', color:'#e05252' }
-                    :               { label:'No Plan',      bg:'#1a1a2d', color:'#9fb0c6' }
+                    : isPastDue   ? { label:'Past Due',     bg:'#3d1a0a', color:'#B85F00' }
+                    : isCanceled  ? { label:'Canceled',     bg:'#2a0a0a', color:'#C62828' }
+                    :               { label:'No Plan',      bg:'#EEF2F8', color:'#4A5A70' }
 
   return (
-    <div style={{ marginTop:20, background:'#041827', borderRadius:10, padding:20 }}>
+    <div style={{ marginTop:20, background:'#F3F6FB', borderRadius:10, padding:20 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 }}>
         <h4 style={{ color:GOLD, margin:0 }}>Settings</h4>
-        <button onClick={onClose} style={{ background:'transparent', color:'#9fb0c6', border:'1px solid #334', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
+        <button onClick={onClose} style={{ background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', padding:'4px 10px', borderRadius:6, cursor:'pointer' }}>✕ Close</button>
       </div>
 
       <div className='settings-grid' style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:24, alignItems:'start' }}>
@@ -5285,7 +5365,7 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
           <div style={{ color:GOLD, fontWeight:700, fontSize:13, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:14 }}>Company Profile</div>
 
           {!isAdmin && (
-            <div style={{ background:'#0a1e32', borderRadius:6, padding:'10px 14px', marginBottom:14, color:'#9fb0c6', fontSize:13 }}>
+            <div style={{ background:'#FFFFFF', borderRadius:6, padding:'10px 14px', marginBottom:14, color:'#4A5A70', fontSize:13 }}>
               You are a team member. Profile settings are managed by the account admin.
             </div>
           )}
@@ -5301,26 +5381,26 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
             { label:'Contractor Name 3',   val:n3, set:setN3, required:false },
           ].map(({ label, val, set, required }) => (
             <div key={label} style={{ marginBottom:14 }}>
-              <label style={labelStyle}>{label}{!required && <span style={{ color:'#7f98b0', fontWeight:400 }}> (optional)</span>}</label>
+              <label style={labelStyle}>{label}{!required && <span style={{ color:'#5B6B82', fontWeight:400 }}> (optional)</span>}</label>
               <div style={{ display:'flex', gap:8, alignItems:'center' }}>
                 <input value={val} onChange={e=>set(e.target.value)} placeholder='e.g. John Smith' style={{ ...fieldStyle, flex:1 }} disabled={!isAdmin} />
                 {!required && val && isAdmin ? (
-                  <button onClick={()=>set('')} title='Remove' style={{ background:'transparent', color:'#e05252', border:'1px solid #e05252', borderRadius:6, padding:'7px 10px', cursor:'pointer', fontSize:14, lineHeight:1 }}>✕</button>
+                  <button onClick={()=>set('')} title='Remove' style={{ background:'transparent', color:'#C62828', border:'1px solid #F5C2C2', borderRadius:6, padding:'7px 10px', cursor:'pointer', fontSize:14, lineHeight:1 }}>✕</button>
                 ) : null}
               </div>
             </div>
           ))}
 
           {msg ? (
-            <div style={{ color: msg === 'Settings saved.' ? '#4caf50' : GOLD, marginBottom:12, fontSize:13 }}>{msg}</div>
+            <div style={{ color: msg === 'Settings saved.' ? '#1B7F4B' : GOLD, marginBottom:12, fontSize:13 }}>{msg}</div>
           ) : null}
 
           {isAdmin && (
             <div style={{ display:'flex', gap:10, marginBottom:20 }}>
-              <button onClick={handleSave} disabled={saving} style={{ padding:'10px 24px', borderRadius:6, background:GOLD, color:NAVY, border:'none', fontWeight:700, cursor:'pointer' }}>
+              <button onClick={handleSave} disabled={saving} style={{ padding:'10px 24px', borderRadius:6, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, cursor:'pointer' }}>
                 {saving ? 'Saving…' : 'Save Changes'}
               </button>
-              <button onClick={onClose} style={{ padding:'10px 16px', borderRadius:6, background:'transparent', color:'#9fb0c6', border:'1px solid #334', cursor:'pointer' }}>
+              <button onClick={onClose} style={{ padding:'10px 16px', borderRadius:6, background:'transparent', color:'#4A5A70', border:'1px solid #D5DEEA', cursor:'pointer' }}>
                 Cancel
               </button>
             </div>
@@ -5331,30 +5411,30 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
             <div style={{ color:GOLD, fontWeight:700, fontSize:13, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:12 }}>Company Logo</div>
             {logoUrl ? (
               <div style={{ marginBottom:12 }}>
-                <div style={{ background:'#0a1628', borderRadius:8, padding:12, display:'inline-flex', alignItems:'center', gap:12 }}>
+                <div style={{ background:'#F5F8FC', borderRadius:8, padding:12, display:'inline-flex', alignItems:'center', gap:12 }}>
                   <img src={logoUrl} alt='Company logo' style={{ height:56, maxWidth:160, objectFit:'contain', borderRadius:4 }} />
                 </div>
               </div>
             ) : (
-              <div style={{ color:'#7f98b0', fontSize:13, marginBottom:12 }}>No logo uploaded. The FieldQuote logo will appear on all documents.</div>
+              <div style={{ color:'#5B6B82', fontSize:13, marginBottom:12 }}>No logo uploaded. The FieldQuote logo will appear on all documents.</div>
             )}
             {isAdmin && (
               <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
-                <label style={{ padding:'8px 16px', borderRadius:6, background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, fontWeight:600, fontSize:13, cursor:'pointer', whiteSpace:'nowrap' }}>
+                <label style={{ padding:'8px 16px', borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', fontWeight:600, fontSize:13, cursor:'pointer', whiteSpace:'nowrap' }}>
                   {logoUploading ? 'Uploading…' : logoUrl ? 'Change Logo' : 'Upload Logo'}
                   <input type='file' accept='image/*' onChange={handleLogoUpload} disabled={logoUploading} style={{ display:'none' }} />
                 </label>
                 {logoUrl && (
-                  <button onClick={handleLogoRemove} disabled={logoRemoving} style={{ padding:'8px 14px', borderRadius:6, background:'transparent', color:'#e05252', border:'1px solid #e05252', fontSize:13, cursor:'pointer' }}>
+                  <button onClick={handleLogoRemove} disabled={logoRemoving} style={{ padding:'8px 14px', borderRadius:6, background:'transparent', color:'#C62828', border:'1px solid #F5C2C2', fontSize:13, cursor:'pointer' }}>
                     {logoRemoving ? 'Removing…' : 'Remove'}
                   </button>
                 )}
               </div>
             )}
             {logoMsg && (
-              <div style={{ color: logoMsg === 'Logo saved.' ? '#4caf50' : logoMsg === 'Logo removed.' ? '#9fb0c6' : '#e05252', fontSize:13, marginTop:8 }}>{logoMsg}</div>
+              <div style={{ color: logoMsg === 'Logo saved.' ? '#1B7F4B' : logoMsg === 'Logo removed.' ? '#4A5A70' : '#C62828', fontSize:13, marginTop:8 }}>{logoMsg}</div>
             )}
-            <div style={{ color:'#7f98b0', fontSize:11, marginTop:8 }}>PNG, JPG, or SVG · max 2 MB · Recommended: transparent background, landscape orientation</div>
+            <div style={{ color:'#5B6B82', fontSize:11, marginTop:8 }}>PNG, JPG, or SVG · max 2 MB · Recommended: transparent background, landscape orientation</div>
           </div>
         </div>
 
@@ -5362,7 +5442,7 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
 
           {/* Billing section — admin only */}
           {isAdmin && (
-            <div style={{ background:'#071827', borderRadius:8, padding:18 }}>
+            <div style={{ background:'#FFFFFF', borderRadius:8, padding:18 }}>
               <div style={{ color:GOLD, fontWeight:700, fontSize:13, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:14 }}>Billing</div>
 
               <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:14 }}>
@@ -5370,28 +5450,28 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
                   {statusBadge.label}
                 </span>
                 {isTrialing && trialDaysLeft > 0 && (
-                  <span style={{ color:'#9fb0c6', fontSize:13 }}>{trialDaysLeft} day{trialDaysLeft !== 1 ? 's' : ''} remaining</span>
+                  <span style={{ color:'#4A5A70', fontSize:13 }}>{trialDaysLeft} day{trialDaysLeft !== 1 ? 's' : ''} remaining</span>
                 )}
                 {isTrialing && trialDaysLeft === 0 && (
-                  <span style={{ color:'#e87040', fontSize:13 }}>Trial expired</span>
+                  <span style={{ color:'#B85F00', fontSize:13 }}>Trial expired</span>
                 )}
               </div>
 
-              <div style={{ background:'#0a1628', borderRadius:8, padding:'12px 16px', marginBottom:16 }}>
-                <div style={{ color:'#7f98b0', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:4 }}>Plan</div>
-                <div style={{ color:'#fff', fontWeight:700, fontSize:16 }}>FieldQuote</div>
-                <div style={{ color:GOLD, fontSize:22, fontWeight:700, marginTop:4 }}>$39<span style={{ fontSize:13, color:'#7f98b0', fontWeight:400 }}>/month</span></div>
-                <div style={{ color:'#7f98b0', fontSize:12, marginTop:4 }}>Unlimited quotes &amp; invoices · All features</div>
+              <div style={{ background:'#F5F8FC', borderRadius:8, padding:'12px 16px', marginBottom:16 }}>
+                <div style={{ color:'#5B6B82', fontSize:11, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:4 }}>Plan</div>
+                <div style={{ color:'#0F1B2D', fontWeight:700, fontSize:16 }}>FieldQuote</div>
+                <div style={{ color:GOLD, fontSize:22, fontWeight:700, marginTop:4 }}>$39<span style={{ fontSize:13, color:'#5B6B82', fontWeight:400 }}>/month</span></div>
+                <div style={{ color:'#5B6B82', fontSize:12, marginTop:4 }}>Unlimited quotes &amp; invoices · All features</div>
               </div>
 
               {isTrialing && (
                 <div style={{ marginBottom:14 }}>
-                  <div style={{ color:'#9fb0c6', fontSize:13, marginBottom:10, lineHeight:1.5 }}>
+                  <div style={{ color:'#4A5A70', fontSize:13, marginBottom:10, lineHeight:1.5 }}>
                     {trialDaysLeft > 0
                       ? `Your free trial ends in ${trialDaysLeft} day${trialDaysLeft !== 1 ? 's' : ''}. Subscribe now to keep your access without interruption.`
                       : 'Your free trial has ended. Subscribe to continue using FieldQuote.'}
                   </div>
-                  <button onClick={onSubscribe} disabled={subscribeLoading} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:NAVY, border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
+                  <button onClick={onSubscribe} disabled={subscribeLoading} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
                     {subscribeLoading ? 'Redirecting to Stripe…' : 'Subscribe — $39/month'}
                   </button>
                 </div>
@@ -5399,12 +5479,12 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
 
               {(isPastDue || isCanceled || (!subscription)) && (
                 <div style={{ marginBottom:14 }}>
-                  <div style={{ color:'#9fb0c6', fontSize:13, marginBottom:10 }}>
+                  <div style={{ color:'#4A5A70', fontSize:13, marginBottom:10 }}>
                     {isPastDue   ? 'Your last payment failed. Update your payment method to restore access.'
                      : isCanceled ? 'Your subscription was canceled. Resubscribe to continue.'
                      :              'No active subscription found.'}
                   </div>
-                  <button onClick={onSubscribe} disabled={subscribeLoading} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:NAVY, border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
+                  <button onClick={onSubscribe} disabled={subscribeLoading} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, fontSize:14, cursor:'pointer' }}>
                     {subscribeLoading ? 'Redirecting to Stripe…' : isPastDue ? 'Update Payment Method' : 'Subscribe — $39/month'}
                   </button>
                 </div>
@@ -5412,16 +5492,16 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
 
               {isActive && (
                 <div>
-                  <div style={{ color:'#9fb0c6', fontSize:13, marginBottom:10 }}>
+                  <div style={{ color:'#4A5A70', fontSize:13, marginBottom:10 }}>
                     Your subscription is active. Use the billing portal to update payment info, download invoices, or cancel.
                   </div>
-                  <button onClick={onManageBilling} disabled={billingPortalLoading} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, fontWeight:700, fontSize:14, cursor:'pointer' }}>
+                  <button onClick={onManageBilling} disabled={billingPortalLoading} style={{ width:'100%', padding:'11px 0', borderRadius:7, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', fontWeight:700, fontSize:14, cursor:'pointer' }}>
                     {billingPortalLoading ? 'Opening portal…' : 'Manage Billing'}
                   </button>
                 </div>
               )}
 
-              <div style={{ marginTop:14, color:'#7f98b0', fontSize:11 }}>
+              <div style={{ marginTop:14, color:'#5B6B82', fontSize:11 }}>
                 Payments are processed securely by Stripe. FieldQuote does not store your card details.
               </div>
             </div>
@@ -5429,7 +5509,7 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
 
           {/* Team section — admin only */}
           {isAdmin && (
-            <div style={{ background:'#071827', borderRadius:8, padding:18 }}>
+            <div style={{ background:'#FFFFFF', borderRadius:8, padding:18 }}>
               <div style={{ color:GOLD, fontWeight:700, fontSize:13, textTransform:'uppercase', letterSpacing:'0.5px', marginBottom:14 }}>Team</div>
 
               <div style={{ display:'flex', gap:8, marginBottom:10 }}>
@@ -5438,39 +5518,39 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
                   onChange={e=>setInviteEmail(e.target.value)}
                   onKeyDown={e=>{ if(e.key==='Enter') handleInvite() }}
                   placeholder='team@example.com'
-                  style={{ flex:1, padding:'9px 12px', borderRadius:6, border:'1px solid #223', background:'#0a1e32', color:'#fff', fontSize:14 }}
+                  style={{ flex:1, padding:'9px 12px', borderRadius:6, border:'1px solid #D5DEEA', background:'#FFFFFF', color:'#0F1B2D', fontSize:14 }}
                 />
-                <button onClick={handleInvite} disabled={inviting} style={{ padding:'9px 16px', borderRadius:6, background:GOLD, color:NAVY, border:'none', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
+                <button onClick={handleInvite} disabled={inviting} style={{ padding:'9px 16px', borderRadius:6, background:GOLD, color:'#FFFFFF', border:'none', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
                   {inviting ? '…' : 'Invite'}
                 </button>
               </div>
 
               {inviteMsg && (
                 <div style={{
-                  color: inviteMsg.startsWith('Invitation') || inviteMsg.startsWith('Resent') ? '#4caf50'
+                  color: inviteMsg.startsWith('Invitation') || inviteMsg.startsWith('Resent') ? '#1B7F4B'
                        : inviteMsg.includes('already has') || inviteMsg.includes('Share') ? GOLD
-                       : '#e05252',
+                       : '#C62828',
                   fontSize:13, marginBottom:8, lineHeight:1.5
                 }}>{inviteMsg}</div>
               )}
               {inviteLink && (
                 <div style={{ display:'flex', gap:8, marginBottom:12 }}>
-                  <input readOnly value={inviteLink} style={{ flex:1, padding:'7px 10px', borderRadius:6, border:'1px solid #334', background:'#0a1628', color:'#c9d8e8', fontSize:12 }} onClick={e=>e.target.select()} />
-                  <button onClick={()=>{ navigator.clipboard.writeText(inviteLink); setInviteMsg('Link copied!') }} style={{ padding:'7px 12px', borderRadius:6, background:'#0f2740', color:'#fff', border:`1px solid ${GOLD}`, fontSize:12, cursor:'pointer' }}>Copy</button>
+                  <input readOnly value={inviteLink} style={{ flex:1, padding:'7px 10px', borderRadius:6, border:'1px solid #D5DEEA', background:'#F5F8FC', color:'#c9d8e8', fontSize:12 }} onClick={e=>e.target.select()} />
+                  <button onClick={()=>{ navigator.clipboard.writeText(inviteLink); setInviteMsg('Link copied!') }} style={{ padding:'7px 12px', borderRadius:6, background:'#FFFFFF', color:'#0F1B2D', border:'1px solid #D5DEEA', fontSize:12, cursor:'pointer' }}>Copy</button>
                 </div>
               )}
 
               {teamLoading ? (
-                <div style={{ color:'#7f98b0', fontSize:13 }}>Loading…</div>
+                <div style={{ color:'#5B6B82', fontSize:13 }}>Loading…</div>
               ) : teamMembers.length === 0 ? (
-                <div style={{ color:'#7f98b0', fontSize:13 }}>No team members yet. Enter an email above to send an invite.</div>
+                <div style={{ color:'#5B6B82', fontSize:13 }}>No team members yet. Enter an email above to send an invite.</div>
               ) : (
                 <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
                   {teamMembers.map(m => (
-                    <div key={m.id} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', background:'#0a1628', borderRadius:6, padding:'8px 12px', gap:8 }}>
+                    <div key={m.id} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', background:'#F5F8FC', borderRadius:6, padding:'8px 12px', gap:8 }}>
                       <div style={{ flex:1, minWidth:0 }}>
-                        <div style={{ color:'#fff', fontSize:13, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{m.email}</div>
-                        <div style={{ color: m.status === 'active' ? '#4caf50' : '#7f98b0', fontSize:11, marginTop:2 }}>
+                        <div style={{ color:'#0F1B2D', fontSize:13, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{m.email}</div>
+                        <div style={{ color: m.status === 'active' ? '#1B7F4B' : '#5B6B82', fontSize:11, marginTop:2 }}>
                           {m.status === 'active' ? 'Active member' : 'Invite pending'}
                         </div>
                       </div>
@@ -5486,7 +5566,7 @@ function SettingsPanel({ user, company, name1, name2, name3, subscription, trial
                         <button
                           onClick={() => handleRemove(m.id)}
                           disabled={removingId === m.id}
-                          style={{ background:'transparent', color:'#e05252', border:'1px solid #e05252', borderRadius:6, padding:'4px 10px', fontSize:12, cursor:'pointer' }}
+                          style={{ background:'transparent', color:'#C62828', border:'1px solid #F5C2C2', borderRadius:6, padding:'4px 10px', fontSize:12, cursor:'pointer' }}
                         >
                           {removingId === m.id ? '…' : 'Remove'}
                         </button>
@@ -5514,7 +5594,7 @@ function AddOnRow({ onAdd }){
       <input placeholder='Description' value={d} onChange={e=>setD(e.target.value)} style={{ flex:2, padding:8 }} />
       <input type='number' value={q} onChange={e=>setQ(Number(e.target.value)||0)} style={{ width:80, padding:8 }} />
       <MoneyInput value={u} onChange={setU} style={{ width:120, padding:8 }} />
-      <button onClick={()=>{ if(d) { onAdd(d,q,u); setD(''); setQ(1); setU(0) } }} style={{ background:GOLD, color:NAVY, padding:8, borderRadius:6 }}>Add</button>
+      <button onClick={()=>{ if(d) { onAdd(d,q,u); setD(''); setQ(1); setU(0) } }} style={{ background:GOLD, color:'#FFFFFF', padding:8, borderRadius:6 }}>Add</button>
     </div>
   )
 }
@@ -5528,7 +5608,7 @@ function OptionsSelectionPage({ token }) {
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone]         = useState(null) // selected option label after submit
 
-  const ACCENTS = ['#4a90d9', '#c9a84c', '#9b59b6']
+  const ACCENTS = ['#1D5FD6', '#C9500A', '#6B3FD1']
 
   useEffect(() => {
     async function load() {
@@ -5562,23 +5642,23 @@ function OptionsSelectionPage({ token }) {
     }
   }
 
-  const bg     = { minHeight:'100vh', background:'#0a1628', color:'#e2e8f0', fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif", padding:'24px 16px' }
-  const card   = (accent) => ({ background:'#041827', borderRadius:12, borderTop:`4px solid ${accent}`, padding:24, display:'flex', flexDirection:'column' })
+  const bg     = { minHeight:'100vh', background:'#F5F8FC', color:'#1F2D42', fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif", padding:'24px 16px' }
+  const card   = (accent) => ({ background:'#F3F6FB', borderRadius:12, borderTop:`4px solid ${accent}`, padding:24, display:'flex', flexDirection:'column' })
   const pill   = (accent) => ({ display:'inline-block', background:accent+'22', color:accent, border:`1px solid ${accent}`, borderRadius:20, padding:'3px 12px', fontSize:12, fontWeight:700, letterSpacing:'0.6px', marginBottom:12 })
 
-  if (loading) return <div style={{ ...bg, display:'flex', alignItems:'center', justifyContent:'center' }}><div style={{ color:'#7f98b0', fontSize:16 }}>Loading…</div></div>
-  if (error)   return <div style={{ ...bg, display:'flex', alignItems:'center', justifyContent:'center' }}><div style={{ background:'#1a0a0a', border:'1px solid #c0392b', borderRadius:10, padding:24, maxWidth:400, textAlign:'center' }}><div style={{ color:'#e74c3c', fontSize:18, fontWeight:700, marginBottom:8 }}>Quote Not Found</div><div style={{ color:'#9fb0c6', fontSize:14 }}>{error}</div></div></div>
+  if (loading) return <div style={{ ...bg, display:'flex', alignItems:'center', justifyContent:'center' }}><div style={{ color:'#5B6B82', fontSize:16 }}>Loading…</div></div>
+  if (error)   return <div style={{ ...bg, display:'flex', alignItems:'center', justifyContent:'center' }}><div style={{ background:'#FDECEC', border:'1px solid #F5C2C2', borderRadius:10, padding:24, maxWidth:400, textAlign:'center' }}><div style={{ color:'#C62828', fontSize:18, fontWeight:700, marginBottom:8 }}>Quote Not Found</div><div style={{ color:'#4A5A70', fontSize:14 }}>{error}</div></div></div>
 
   if (done) {
     return (
       <div style={{ ...bg, display:'flex', alignItems:'center', justifyContent:'center' }}>
-        <div style={{ background:'#041827', borderRadius:12, borderTop:'4px solid #4caf50', padding:32, maxWidth:440, textAlign:'center' }}>
+        <div style={{ background:'#F3F6FB', borderRadius:12, borderTop:'4px solid #9BD3B5', padding:32, maxWidth:440, textAlign:'center' }}>
           <div style={{ fontSize:48, marginBottom:16 }}>✅</div>
-          <div style={{ color:'#4caf50', fontSize:22, fontWeight:700, marginBottom:8 }}>Selection Confirmed!</div>
-          <div style={{ color:'#9fb0c6', fontSize:15, lineHeight:1.6 }}>
-            You've selected the <strong style={{ color:GOLD }}>{done}</strong> option for quote <strong style={{ color:'#fff' }}>{doc?.doc_number}</strong>.
+          <div style={{ color:'#1B7F4B', fontSize:22, fontWeight:700, marginBottom:8 }}>Selection Confirmed!</div>
+          <div style={{ color:'#4A5A70', fontSize:15, lineHeight:1.6 }}>
+            You've selected the <strong style={{ color:GOLD }}>{done}</strong> option for quote <strong style={{ color:'#0F1B2D' }}>{doc?.doc_number}</strong>.
           </div>
-          <div style={{ color:'#556a80', fontSize:13, marginTop:16 }}>
+          <div style={{ color:'#6B7A90', fontSize:13, marginTop:16 }}>
             {doc?.contractor || 'Your contractor'} has been notified and will follow up with you shortly.
           </div>
         </div>
@@ -5592,11 +5672,11 @@ function OptionsSelectionPage({ token }) {
       <div style={{ maxWidth:900, margin:'0 auto 28px' }}>
         {doc.logo_url && <img src={doc.logo_url} alt='logo' style={{ height:44, marginBottom:12, objectFit:'contain' }} />}
         <div style={{ color:GOLD, fontSize:22, fontWeight:700 }}>{doc.contractor}</div>
-        <div style={{ color:'#7f98b0', fontSize:14, marginTop:4 }}>
+        <div style={{ color:'#5B6B82', fontSize:14, marginTop:4 }}>
           Quote {doc.doc_number}{doc.client ? ` · For: ${doc.client}` : ''}{doc.address ? ` · ${doc.address}` : ''}
         </div>
-        <div style={{ color:'#556a80', fontSize:13, marginTop:8 }}>
-          Review the options below and tap <strong style={{ color:'#9fb0c6' }}>Choose</strong> to select the package that works best for you.
+        <div style={{ color:'#6B7A90', fontSize:13, marginTop:8 }}>
+          Review the options below and tap <strong style={{ color:'#4A5A70' }}>Choose</strong> to select the package that works best for you.
         </div>
       </div>
 
@@ -5608,49 +5688,49 @@ function OptionsSelectionPage({ token }) {
           return (
             <div key={idx} style={{ ...card(accent), position:'relative' }}>
               {isSelected && (
-                <div style={{ position:'absolute', top:12, right:12, background:'#4caf50', color:'#fff', borderRadius:20, padding:'3px 10px', fontSize:11, fontWeight:700 }}>SELECTED</div>
+                <div style={{ position:'absolute', top:12, right:12, background:'#1B7F4B', color:'#FFFFFF', borderRadius:20, padding:'3px 10px', fontSize:11, fontWeight:700 }}>SELECTED</div>
               )}
               <div style={pill(accent)}>{opt.label}</div>
               <div style={{ color:accent, fontSize:28, fontWeight:700, marginBottom:4 }}>
                 {'$' + Number(opt.total||0).toLocaleString('en-US', { minimumFractionDigits:0, maximumFractionDigits:0 })}
               </div>
-              {opt.description && <div style={{ color:'#9fb0c6', fontSize:14, marginBottom:12, lineHeight:1.5 }}>{opt.description}</div>}
+              {opt.description && <div style={{ color:'#4A5A70', fontSize:14, marginBottom:12, lineHeight:1.5 }}>{opt.description}</div>}
 
               {opt.services?.length > 0 && (
                 <div style={{ flex:1, marginBottom:16 }}>
-                  <div style={{ color:'#556a80', fontSize:11, textTransform:'uppercase', letterSpacing:'0.8px', fontWeight:600, marginBottom:8 }}>What's Included</div>
+                  <div style={{ color:'#6B7A90', fontSize:11, textTransform:'uppercase', letterSpacing:'0.8px', fontWeight:600, marginBottom:8 }}>What's Included</div>
                   {opt.services.map(s => (
                     <div key={s.id} style={{ display:'flex', alignItems:'center', gap:8, marginBottom:7 }}>
-                      <span style={{ color:'#4caf50', fontSize:14, flexShrink:0 }}>✓</span>
-                      <span style={{ color:'#c8d8e8', fontSize:14 }}>{s.name}</span>
+                      <span style={{ color:'#1B7F4B', fontSize:14, flexShrink:0 }}>✓</span>
+                      <span style={{ color:'#1F2D42', fontSize:14 }}>{s.name}</span>
                     </div>
                   ))}
                 </div>
               )}
 
               {opt.notes && (
-                <div style={{ background:'#0a1e32', borderRadius:6, padding:'10px 12px', marginBottom:16, color:'#7f98b0', fontSize:13, lineHeight:1.5 }}>
+                <div style={{ background:'#FFFFFF', borderRadius:6, padding:'10px 12px', marginBottom:16, color:'#5B6B82', fontSize:13, lineHeight:1.5 }}>
                   {opt.notes}
                 </div>
               )}
 
               {confirming === idx ? (
                 <div style={{ marginTop:'auto' }}>
-                  <div style={{ color:'#e2e8f0', fontSize:14, marginBottom:10, textAlign:'center' }}>
+                  <div style={{ color:'#1F2D42', fontSize:14, marginBottom:10, textAlign:'center' }}>
                     Confirm <strong style={{ color:accent }}>{opt.label}</strong>?
                   </div>
                   <div style={{ display:'flex', gap:8 }}>
-                    <button onClick={() => setConfirming(null)} style={{ flex:1, padding:'10px 0', background:'transparent', color:'#7f98b0', border:'1px solid #334', borderRadius:8, cursor:'pointer', fontSize:14 }}>
+                    <button onClick={() => setConfirming(null)} style={{ flex:1, padding:'10px 0', background:'transparent', color:'#5B6B82', border:'1px solid #D5DEEA', borderRadius:8, cursor:'pointer', fontSize:14 }}>
                       Back
                     </button>
                     <button onClick={() => submitSelection(idx)} disabled={submitting}
-                      style={{ flex:2, padding:'10px 0', background:accent, color:'#fff', border:'none', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15, opacity: submitting ? 0.7 : 1 }}>
+                      style={{ flex:2, padding:'10px 0', background:accent, color:'#0F1B2D', border:'none', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15, opacity: submitting ? 0.7 : 1 }}>
                       {submitting ? 'Confirming…' : 'Yes, Choose This'}
                     </button>
                   </div>
                 </div>
               ) : (
-                <button onClick={() => setConfirming(idx)} style={{ marginTop:'auto', padding:'12px 0', background:accent, color:'#fff', border:'none', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15, width:'100%' }}>
+                <button onClick={() => setConfirming(idx)} style={{ marginTop:'auto', padding:'12px 0', background:accent, color:'#0F1B2D', border:'none', borderRadius:8, cursor:'pointer', fontWeight:700, fontSize:15, width:'100%' }}>
                   Choose {opt.label}
                 </button>
               )}
@@ -5659,8 +5739,8 @@ function OptionsSelectionPage({ token }) {
         })}
       </div>
 
-      <div style={{ textAlign:'center', marginTop:32, color:'#223346', fontSize:12 }}>
-        Powered by <strong style={{ color:'#334d66' }}>FieldQuote</strong> · Professional Plumbing Invoicing
+      <div style={{ textAlign:'center', marginTop:32, color:'#6B7A90', fontSize:12 }}>
+        Powered by <strong style={{ color:'#6B7A90' }}>FieldQuote</strong> · Professional Plumbing Invoicing
       </div>
     </div>
   )
