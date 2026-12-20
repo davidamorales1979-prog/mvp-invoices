@@ -361,7 +361,7 @@ export default function AppNew(){
   const taxValue = Math.max(0, Number(taxRate) || 0)
   const discountFrac = subtotal > 0 ? Math.min(1, discountValue / subtotal) : 0
   const priceMult = (1 - discountFrac) * (1 + taxValue / 100)
-  const preAdjTotal = isPhaseInvoice ? selectedPhaseAmount + servicesTotal : subtotal
+  const preAdjTotal = isPhaseInvoice ? selectedPhaseAmount + servicesTotal + addonsTotal : subtotal
   const adjDiscount = preAdjTotal * discountFrac
   const adjTax = (preAdjTotal - adjDiscount) * taxValue / 100
   const displayTotal = Math.round(preAdjTotal * priceMult * 100) / 100
@@ -1191,7 +1191,7 @@ export default function AppNew(){
 
       // Invoice inherits phase selection exactly as the quote had it.
       // Never auto-uncheck anything — the user chose those phases on the quote.
-      const invoiceTotal = Math.round((showNewConstructionSchedule ? selectedPhaseAmount + servicesTotal : subtotal) * priceMult * 100) / 100
+      const invoiceTotal = Math.round((showNewConstructionSchedule ? selectedPhaseAmount + servicesTotal + addonsTotal : subtotal) * priceMult * 100) / 100
 
       // ── Step 3: INSERT brand-new invoice row via persistDocument ─────────────
       // Using persistDocument with _forceInsert ensures total:invoiceTotal wins
